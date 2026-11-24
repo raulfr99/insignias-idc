@@ -1,0 +1,16 @@
+{
+  "name": "insignias-idc",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Demo sistema de insignias digitales IDC conectado a Odoo via JSON-RPC",
+  "scripts": {
+    "install:all": "npm install && npm install --prefix server && npm install --prefix client",
+    "dev": "concurrently -n server,client -c yellow,cyan \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
+    "dev:server": "npm run dev --prefix server",
+    "dev:client": "npm run dev --prefix client",
+    "build": "npm run build --prefix client"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}
