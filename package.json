@@ -11,7 +11,8 @@
     "build": "npm run build --prefix client",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
-    "db:init": "node server/scripts/create-tables.js"
+    "db:init": "node server/scripts/create-tables.js",
+    "db:reset-event": "node server/scripts/reset-event.js"
   },
   "devDependencies": {
     "concurrently": "^8.2.2"
