@@ -8,7 +8,10 @@
     "dev": "concurrently -n server,client -c yellow,cyan \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
     "dev:server": "npm run dev --prefix server",
     "dev:client": "npm run dev --prefix client",
-    "build": "npm run build --prefix client"
+    "build": "npm run build --prefix client",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:init": "node server/scripts/create-tables.js"
   },
   "devDependencies": {
     "concurrently": "^8.2.2"

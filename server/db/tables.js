@@ -1,0 +1,93 @@
+// Fuente única de verdad para las tablas del proyecto.
+// En Fase 5 este mismo módulo se consume para generar la plantilla SAM.
+// Nombres con TABLE_PREFIX (ej: "idc-dev-" -> "idc-dev-Users").
+
+const PREFIX = () => process.env.TABLE_PREFIX || 'idc-dev-';
+export const tableName = (name) => `${PREFIX()}${name}`;
+
+export const TABLES = [
+  {
+    logicalName: 'Users',
+    schema: {
+      AttributeDefinitions: [{ AttributeName: 'email', AttributeType: 'S' }],
+      KeySchema: [{ AttributeName: 'email', KeyType: 'HASH' }],
+      BillingMode: 'PAY_PER_REQUEST',
+    },
+  },
+  {
+    logicalName: 'EventTemplates',
+    schema: {
+      AttributeDefinitions: [{ AttributeName: 'eventId', AttributeType: 'S' }],
+      KeySchema: [{ AttributeName: 'eventId', KeyType: 'HASH' }],
+      BillingMode: 'PAY_PER_REQUEST',
+    },
+  },
+  {
+    logicalName: 'Badges',
+    schema: {
+      AttributeDefinitions: [
+        { AttributeName: 'email', AttributeType: 'S' },
+        { AttributeName: 'sk', AttributeType: 'S' },
+        { AttributeName: 'folio', AttributeType: 'S' },
+        { AttributeName: 'eventId', AttributeType: 'S' },
+        { AttributeName: 'registrationId', AttributeType: 'S' },
+      ],
+      KeySchema: [
+        { AttributeName: 'email', KeyType: 'HASH' },
+        { AttributeName: 'sk', KeyType: 'RANGE' },
+      ],
+      GlobalSecondaryIndexes: [
+        {
+          IndexName: 'byFolio',
+          KeySchema: [{ AttributeName: 'folio', KeyType: 'HASH' }],
+          Projection: { ProjectionType: 'ALL' },
+        },
+        {
+          IndexName: 'byEvent',
+          KeySchema: [
+            { AttributeName: 'eventId', KeyType: 'HASH' },
+            { AttributeName: 'registrationId', KeyType: 'RANGE' },
+          ],
+          Projection: { ProjectionType: 'ALL' },
+        },
+      ],
+      BillingMode: 'PAY_PER_REQUEST',
+    },
+  },
+  {
+    logicalName: 'AttendeeOverrides',
+    schema: {
+      AttributeDefinitions: [
+        { AttributeName: 'eventId', AttributeType: 'S' },
+        { AttributeName: 'registrationId', AttributeType: 'S' },
+      ],
+      KeySchema: [
+        { AttributeName: 'eventId', KeyType: 'HASH' },
+        { AttributeName: 'registrationId', KeyType: 'RANGE' },
+      ],
+      BillingMode: 'PAY_PER_REQUEST',
+    },
+  },
+  {
+    logicalName: 'AuthTokens',
+    schema: {
+      AttributeDefinitions: [{ AttributeName: 'token', AttributeType: 'S' }],
+      KeySchema: [{ AttributeName: 'token', KeyType: 'HASH' }],
+      BillingMode: 'PAY_PER_REQUEST',
+    },
+    ttl: { AttributeName: 'expiresAt', Enabled: true },
+  },
+  {
+    logicalName: 'Sessions',
+    schema: {
+      AttributeDefinitions: [{ AttributeName: 'sessionId', AttributeType: 'S' }],
+      KeySchema: [{ AttributeName: 'sessionId', KeyType: 'HASH' }],
+      BillingMode: 'PAY_PER_REQUEST',
+    },
+    ttl: { AttributeName: 'expiresAt', Enabled: true },
+  },
+];
+
+export const T = Object.fromEntries(
+  TABLES.map((t) => [t.logicalName, { get name() { return tableName(t.logicalName); } }]),
+);

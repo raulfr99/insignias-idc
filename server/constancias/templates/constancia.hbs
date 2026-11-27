@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Constancia - {{nombre}}</title>
+<style>
+  {{{fontFaces}}}
+
+  @page { size: 1441px 1296px; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1441px; height: 1296px; }
+  body {
+    font-family: 'Josefin Sans', sans-serif;
+    color: #1d1d1b;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .hoja {
+    position: relative;
+    width: 1441px;
+    height: 1296px;
+    overflow: hidden;
+    background: #f7f7f7 url('{{{assets.fondo}}}') center / cover no-repeat;
+  }
+
+  .logo {
+    position: absolute;
+    top: 143px;
+    left: 50%;
+    width: 486px;
+    transform: translateX(-50%);
+  }
+
+  .insignia {
+    position: absolute;
+    top: 397px;
+    left: 113px;
+    width: 470px;
+  }
+
+  /* Bloque de texto centrado verticalmente con la insignia */
+  .texto {
+    position: absolute;
+    top: 400px;
+    left: 652px;
+    width: 640px;
+    height: 500px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .emisor {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: 0.32em;
+    text-transform: uppercase;
+  }
+  .otorga {
+    margin-top: 40px;
+    font-size: 19px;
+    font-weight: 400;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+  }
+  .nombre {
+    margin-top: 14px;
+    max-width: 500px;
+    font-size: 40px;           /* se reduce sola si el nombre es muy largo */
+    line-height: 1.3;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+  .leyenda {
+    margin-top: 44px;
+    font-size: 19px;
+    font-weight: 400;
+  }
+  .evento {
+    margin-top: 10px;
+    font-size: 34px;
+    line-height: 1.25;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+
+  .pie {
+    position: absolute;
+    top: 1050px;
+    left: 0;
+    right: 0;
+    transform: translateY(-50%);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 14px;
+    font-size: 27px;
+    font-weight: 700;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .pie .sep { width: 20px; height: 20px; margin: 0 4px 4px; flex: none; }
+
+  .folio {
+    position: absolute;
+    bottom: 34px;
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 15px;
+    letter-spacing: 0.12em;
+    color: #9a9a9a;
+  }
+</style>
+</head>
+<body>
+  <div class="hoja">
+    <img class="logo" src="{{{assets.logo}}}" alt="IDC">
+    <img class="insignia" src="{{{assets.insignia}}}" alt="Insignia">
+
+    <div class="texto">
+      <p class="emisor">{{emisor}}</p>
+      <p class="otorga">Otorga la presente constancia a:</p>
+      <h1 class="nombre" id="nombre">{{nombre}}</h1>
+      <p class="leyenda">Por su participación en el {{tipoEvento}}</p>
+      <p class="evento">{{evento}}</p>
+    </div>
+
+    <div class="pie">
+      {{#each pie}}
+        {{#unless @first}}
+        <svg class="sep" viewBox="0 0 20 20"><path d="M10 0C11 7 13 9 20 10C13 11 11 13 10 20C9 13 7 11 0 10C7 9 9 7 10 0Z" fill="#d3121e"/></svg>
+        {{/unless}}
+        <span>{{this}}</span>
+      {{/each}}
+    </div>
+
+    {{#if folio}}<p class="folio">Folio: {{folio}}</p>{{/if}}
+  </div>
+
+  <script>
+    // Ajuste automatico: si el nombre ocupa mas de 3 lineas, baja el tamano de letra.
+    // Se ejecuta cuando la fuente ya cargo (si no, mide con la fuente de respaldo).
+    window.ajustarNombre = function () {
+      var el = document.getElementById('nombre');
+      var size = 40;
+      el.style.fontSize = size + 'px';
+      while (size > 24) {
+        var lh = parseFloat(getComputedStyle(el).lineHeight);
+        if (el.scrollHeight <= lh * 3 + 2) break;
+        size -= 2;
+        el.style.fontSize = size + 'px';
+      }
+    };
+    document.fonts.ready.then(window.ajustarNombre);
+  </script>
+</body>
+</html>

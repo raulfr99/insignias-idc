@@ -7,3 +7,18 @@ build/
 .DS_Store
 .vscode/
 .idea/
+server/.storage/
+
+
+# Prompts de trabajo con Claude Code (locales)
+docs/prompts/
+
+# Configuración local de Claude Code
+.claude/settings.local.json
+
+# Archivos de prueba / previews generados
+/preview-*.png
+/test-*.png
+/test-*.pdf
+*.tmp
+tmp/
