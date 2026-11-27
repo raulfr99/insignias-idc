@@ -22,7 +22,11 @@ async function toDataUri(source) {
   if (!source) return null;
   if (Buffer.isBuffer(source)) return `data:image/png;base64,${source.toString('base64')}`;
   if (source.startsWith('data:')) return source;
-  if (cache.has(source)) return cache.get(source);
+
+  // Las keys de storage (insignia por evento) pueden cambiar sin cambiar su nombre,
+  // así que NO las cacheamos. Los demás assets (fondo, logo) sí se cachean.
+  const cacheable = !source.startsWith('storage:');
+  if (cacheable && cache.has(source)) return cache.get(source);
 
   let buf, mime;
   if (source.startsWith('storage:')) {
@@ -41,7 +45,7 @@ async function toDataUri(source) {
     mime = MIME[extname(file).toLowerCase()] || 'application/octet-stream';
   }
   const uri = `data:${mime};base64,${buf.toString('base64')}`;
-  cache.set(source, uri);
+  if (cacheable) cache.set(source, uri);
   return uri;
 }
 
@@ -49,9 +53,9 @@ async function fontFaces() {
   if (cache.has('__fonts')) return cache.get('__fonts');
   const css = [];
   for (const weight of [400, 700]) {
-    const file = require.resolve(`@fontsource/josefin-sans/files/josefin-sans-latin-${weight}-normal.woff2`);
+    const file = require.resolve(`@fontsource/outfit/files/outfit-latin-${weight}-normal.woff2`);
     const b64 = (await readFile(file)).toString('base64');
-    css.push(`@font-face{font-family:'Josefin Sans';font-weight:${weight};font-style:normal;src:url(data:font/woff2;base64,${b64}) format('woff2');}`);
+    css.push(`@font-face{font-family:'Outfit';font-weight:${weight};font-style:normal;src:url(data:font/woff2;base64,${b64}) format('woff2');}`);
   }
   const out = css.join('\n');
   cache.set('__fonts', out);

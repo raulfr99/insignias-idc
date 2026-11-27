@@ -1,73 +1,101 @@
 import { Link } from 'react-router-dom';
+import { Award, Mail, Share2, Scale, Shield, Globe, Landmark, Coins, Briefcase } from 'lucide-react';
 import { CATEGORIES } from '../utils/category.js';
+import { useAuth } from '../auth/AuthContext.jsx';
 
 const CAT_ORDER = ['fiscal', 'seguridad', 'comercio', 'juridico', 'finanzas', 'laboral'];
+const CAT_ICON = {
+  fiscal: Landmark,
+  seguridad: Shield,
+  comercio: Globe,
+  juridico: Scale,
+  finanzas: Coins,
+  laboral: Briefcase,
+};
 
 export default function Landing() {
+  const { user } = useAuth();
+  const ctaHref = user ? '/mis-insignias' : '/login';
+
   return (
     <div className="page">
-      <section className="hero">
-        <div>
-          <span className="spark">✦</span>
-          <h1>Tu actualizacion profesional, respaldada por expertos.</h1>
+      <section className="hero-v2">
+        <div className="hero-v2-bg" />
+        <div className="hero-v2-inner">
+          <div className="eyebrow">Insignias digitales IDC</div>
+          <h1>Tu actualización profesional, respaldada por expertos.</h1>
           <p>
-            Consulta, descarga y comparte las <strong>Insignias Digitales IDC</strong> de tus
-            seminarios y eventos. Acredita tu dominio tecnico y demuestra tu compromiso con la
-            excelencia empresarial en cada etapa de tu carrera.
+            Consulta, descarga y comparte tus constancias de los seminarios y eventos de IDC. Acredita tu
+            dominio técnico y demuestra tu compromiso con la excelencia empresarial.
           </p>
-          <div className="accent" />
-        </div>
-        <div className="hero-art">
-          <div className="big-word">
-            INSIGNIAS<br />DIGITALES<br />IDC
+          <div style={{ display: 'flex', gap: 12, marginTop: 24, flexWrap: 'wrap' }}>
+            <Link to={ctaHref} className="btn btn-primary btn-lg">Ver mis insignias</Link>
+            {user?.role === 'admin' && (
+              <Link to="/eventos" className="btn btn-ghost btn-lg">Panel de eventos</Link>
+            )}
           </div>
         </div>
       </section>
 
-      <section>
-        <h2 className="section-title">Mas que un certificado: un sello de especializacion y acompanamiento</h2>
-        <p className="section-lead">
-          Obtener una <strong>insignia IDC</strong> valida que cuentas con las herramientas practicas para tomar
-          decisiones estrategicas. Al capacitarte en nuestros seminarios y eventos, accedes a un
-          ecosistema de conocimiento disenado para blindar tu operacion diaria.
-        </p>
+      <section className="section" style={{ marginTop: 32 }}>
+        <h2 className="section-title">Cómo funciona</h2>
+        <div className="how-grid">
+          <article className="how-card">
+            <div className="how-icon"><Award size={28} /></div>
+            <h3>Asistes a tu evento</h3>
+            <p>Participas en un seminario, curso o taller de IDC. Nosotros lo tomamos desde ahí.</p>
+          </article>
+          <article className="how-card">
+            <div className="how-icon"><Mail size={28} /></div>
+            <h3>Recibes tu constancia por correo</h3>
+            <p>Un correo con el PDF listo para imprimir y un botón para crear tu cuenta y ver tu historial.</p>
+          </article>
+          <article className="how-card">
+            <div className="how-icon"><Share2 size={28} /></div>
+            <h3>La compartes en tus redes</h3>
+            <p>Un clic para agregarla a tu perfil de LinkedIn o publicarla en Facebook, X o WhatsApp.</p>
+          </article>
+        </div>
+      </section>
 
-        <h3 style={{ marginTop: 32, marginBottom: 16, fontSize: 18 }}>
-          Nuestros programas de capacitacion cubren las areas clave
-        </h3>
-        <div className="cat-grid">
+      <section className="section" style={{ marginTop: 40 }}>
+        <h2 className="section-title">Nuestros programas</h2>
+        <p className="section-lead">
+          Capacitación práctica en las áreas que más impactan tu operación diaria.
+        </p>
+        <div className="cat-grid-v2">
           {CAT_ORDER.map((key) => {
             const cat = CATEGORIES[key];
+            const Icon = CAT_ICON[key] || Award;
             return (
-              <div key={key} className="cat-chip">
-                <div className="cat-ring">
-                  <div className="circle" style={{ background: cat.color }}>
-                    <span style={{ fontSize: 18 }}>▼</span>
-                  </div>
+              <article key={key} className="cat-card">
+                <div className="cat-card-icon" style={{ background: cat.color + '20', color: cat.color }}>
+                  <Icon size={22} />
                 </div>
-                <div style={{ fontWeight: 700, fontSize: 13, letterSpacing: 1 }}>
-                  IDC {cat.label}
+                <div className="cat-card-body">
+                  <div className="cat-card-eyebrow">IDC</div>
+                  <h3>{cat.label}</h3>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
       </section>
 
-      <section className="cta-block">
-        <div className="cta-art">+</div>
-        <div>
-          <h2>¿Listo para sumar tu siguiente insignia?</h2>
-          <p>
-            El entorno normativo y financiero cambia todos los dias. Mantente a la vanguardia y sigue
-            construyendo tu ruta de especializacion con nuestros proximos seminarios.
-          </p>
-          <Link to="/mis-insignias" className="cta-btn">Consultar mis insignias</Link>
-          <Link to="/eventos" className="cta-btn" style={{ background: '#1C1C1C', marginLeft: 10 }}>
-            Ver eventos
-          </Link>
+      <footer className="landing-footer">
+        <div className="landing-footer-inner">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <img src="/logo-idc.png" alt="IDC" style={{ height: 32 }} />
+            <span style={{ color: 'var(--idc-muted)', fontSize: 13 }}>
+              © {new Date().getFullYear()} IDC Asesores
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: 18, fontSize: 13 }}>
+            <a href="https://idconline.mx" target="_blank" rel="noreferrer">idconline.mx</a>
+            <a href="#">Aviso de privacidad</a>
+          </div>
         </div>
-      </section>
+      </footer>
     </div>
   );
 }

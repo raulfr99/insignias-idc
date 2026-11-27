@@ -9,7 +9,7 @@ import { listOverrides } from './attendees.js';
 import {
   sendOneAttendee, sendBatch, resendAttendee, regenerateAttendee,
   findBadgeByEventAndReg, listBadgesByEvent, markTemplateSent,
-  deleteTestBadgesByEvent,
+  deleteTestBadgesByEvent, resendAllForEvent, resetEvent,
 } from '../send/pipeline.js';
 import { hasActiveJob, getJob, startJob, onResult, finishJob, clearJob } from '../send/jobs.js';
 import { isTestMode, testRecipients, getFrom, getTransport, isSesSandboxError, wrapForTestMode } from '../mail/transport.js';
@@ -81,6 +81,7 @@ router.get('/events/:id/send/summary', requireAdmin, async (req, res, next) => {
     const aEnviar = attendees.filter((a) => a.emailValid && !bySentReg.has(String(a.id))).length;
 
     const testMode = isTestMode();
+    const testBadges = badges.filter((b) => b.isTest).length;
     res.json({
       hasTemplate: !!ctx?.template,
       templateStatus: ctx?.template?.status || null,
@@ -92,6 +93,9 @@ router.get('/events/:id/send/summary', requireAdmin, async (req, res, next) => {
       yaEnviados,
       sinCorreo,
       enCurso: hasActiveJob(eventId),
+      testBadges,
+      totalBadges: badges.length,
+      allowReset: process.env.ALLOW_EVENT_RESET === 'true',
     });
   } catch (err) {
     if (err.status === 404) return res.status(404).json({ error: err.message });
@@ -268,6 +272,55 @@ router.get('/events/:id/badges', requireAdmin, async (req, res, next) => {
   try {
     const items = await listBadgesByEvent(req.params.id);
     res.json(items);
+  } catch (err) { next(err); }
+});
+
+// POST /api/events/:id/send/resend-all
+// Reenvía (sin regenerar) a todos los asistentes con Badge sent.
+router.post('/events/:id/send/resend-all', requireAdmin, async (req, res, next) => {
+  try {
+    const eventId = String(req.params.id);
+    if (hasActiveJob(eventId)) return res.status(409).json({ error: 'Ya hay un envío en curso' });
+    const ctx = await loadContext(eventId);
+    const attendees = await loadAttendees(eventId);
+    const byId = new Map(attendees.map((a) => [String(a.id), a]));
+
+    const badges = await listBadgesByEvent(eventId);
+    const sentCount = badges.filter((b) => b.status === 'sent').length;
+    if (!sentCount) return res.status(400).json({ error: 'No hay constancias que reenviar' });
+
+    const batchCtx = { ...ctx, isTest: isTestMode() };
+    startJob(eventId, sentCount);
+    res.status(202).json({ ok: true, total: sentCount, enCurso: true });
+
+    (async () => {
+      try {
+        await resendAllForEvent(batchCtx, async (regId) => byId.get(String(regId)) || null, {
+          onProgress: (r) => onResult(eventId, r),
+        });
+        if (!batchCtx.isTest) {
+          const job = getJob(eventId);
+          const line = `<p><b>Reenvío a todos</b>: ${job.sent} enviadas, ${job.failed} fallidas. Hecho por ${req.user?.email || 'sistema'} el ${new Date().toISOString()}.</p>`;
+          try { await postNote('event.event', eventId, line); } catch (e) { console.warn('[odoo note resend-all]', e.message); }
+        }
+      } finally { finishJob(eventId); }
+    })();
+  } catch (err) {
+    if (err.status === 404) return res.status(404).json({ error: err.message });
+    next(err);
+  }
+});
+
+// POST /api/events/:id/send/reset  (solo si ALLOW_EVENT_RESET=true)
+router.post('/events/:id/send/reset', requireAdmin, async (req, res, next) => {
+  try {
+    if (process.env.ALLOW_EVENT_RESET !== 'true') {
+      return res.status(403).json({ error: 'Reinicio de envío deshabilitado (ALLOW_EVENT_RESET != true)' });
+    }
+    const eventId = String(req.params.id);
+    const r = await resetEvent(eventId);
+    clearJob(eventId);
+    res.json({ ok: true, ...r });
   } catch (err) { next(err); }
 });
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { fetchEvents, fetchTemplatesBatch } from '../api.js';
 import EventCard from '../components/EventCard.jsx';
+import { SkeletonGrid } from '../components/Skeleton.jsx';
 import { eventStatus } from '../utils/date.js';
 
 const FILTERS = [
@@ -75,9 +76,7 @@ export default function Events() {
         />
       </div>
 
-      {loading && (
-        <div className="loading"><div className="spinner" /><p>Consultando Odoo...</p></div>
-      )}
+      {loading && <SkeletonGrid count={6} />}
 
       {error && (
         <div className="alert">

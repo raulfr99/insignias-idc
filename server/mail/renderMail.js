@@ -5,6 +5,7 @@ import { readFile } from 'fs/promises';
 import { dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import Handlebars from 'handlebars';
+import { buildShareLinks } from '../share/links.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEMPLATE_PATH = resolve(__dirname, 'templates/constancia.hbs');
@@ -32,18 +33,9 @@ function isLocalhostUrl(u) {
 }
 
 function shareLinks({ evento, folio, urlPublica, pngUrl, fecha }) {
-  const year = (fecha?.year) || new Date().getFullYear();
-  const month = (fecha?.month) || (new Date().getMonth() + 1);
-  const enc = encodeURIComponent;
-  const text = `Obtuve mi constancia de "${evento}" con IDC Online. Folio ${folio}`;
-  return {
-    linkedinCert: `https://www.linkedin.com/profile/add?startTask=CERTIFICATION_NAME&name=${enc(evento)}&organizationName=${enc('IDC Online')}&issueYear=${year}&issueMonth=${month}&certUrl=${enc(urlPublica)}&certId=${enc(folio)}`,
-    linkedinShare: `https://www.linkedin.com/sharing/share-offsite/?url=${enc(urlPublica)}`,
-    facebook: `https://www.facebook.com/sharer/sharer.php?u=${enc(urlPublica)}`,
-    twitter: `https://twitter.com/intent/tweet?text=${enc(text)}&url=${enc(urlPublica)}`,
-    whatsapp: `https://wa.me/?text=${enc(text + ' ' + urlPublica)}`,
-    instagramPng: pngUrl,
-  };
+  const year = fecha?.year || new Date().getFullYear();
+  const month = fecha?.month || (new Date().getMonth() + 1);
+  return buildShareLinks({ evento, folio, urlPublica, pngUrl, year, month });
 }
 
 /**
@@ -103,6 +95,11 @@ export async function renderCorreoConstancia(p) {
     fecha: p.fechaLarga,
     folio: p.folio,
     authLink: p.authLink,
+    isActivation: !!p.isActivation,
+    ctaText: p.isActivation ? 'Crear contraseña y ver mis insignias' : 'Iniciar sesión y ver mis insignias',
+    ctaIntro: p.isActivation
+      ? 'Crea una contraseña rápida para ver tu historial de constancias y compartir tus insignias cuando quieras:'
+      : 'Inicia sesión en tu cuenta de IDC para ver tu historial de constancias y compartir tus insignias:',
     urlPublica: p.urlPublica,
     fromEmail: p.fromEmail,
     logoSrc,
@@ -116,7 +113,9 @@ export async function renderCorreoConstancia(p) {
     `Gracias por participar en el ${p.tipoEvento} "${p.evento}" el ${p.fechaLarga}.`,
     'Ya puedes descargar tu constancia y compartir tu insignia.',
     '',
-    `Ver mis insignias: ${p.authLink}`,
+    p.isActivation
+      ? `Crea una contraseña para ver tu historial: ${p.authLink}`
+      : `Inicia sesión para ver tu historial: ${p.authLink}`,
     `Verificar autenticidad (folio ${p.folio}): ${p.urlPublica}`,
     '',
     'Compartir:',

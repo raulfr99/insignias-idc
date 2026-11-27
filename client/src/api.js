@@ -3,7 +3,11 @@ import axios from 'axios';
 const api = axios.create({
   baseURL: '/api',
   timeout: 60000,
+  withCredentials: true,
+  headers: { 'X-Requested-With': 'XMLHttpRequest' },
 });
+
+export default api;
 
 export async function fetchEvents(limit = 200) {
   const { data } = await api.get('/events', { params: { limit } });
@@ -129,7 +133,73 @@ export async function deleteTestBadges(eventId) {
   return data;
 }
 
+export async function resendAll(eventId) {
+  const { data } = await api.post(`/events/${eventId}/send/resend-all`);
+  return data;
+}
+
+export async function resetEventSend(eventId) {
+  const { data } = await api.post(`/events/${eventId}/send/reset`);
+  return data;
+}
+
 export async function fetchBadges(eventId) {
   const { data } = await api.get(`/events/${eventId}/badges`);
+  return data;
+}
+
+// --- Auth (Fase 3) ---------------------------------------------------------
+
+export async function me() {
+  try { const { data } = await api.get('/auth/me'); return data; }
+  catch (err) { if (err?.response?.status === 401) return null; throw err; }
+}
+
+export async function login({ email, password, remember }) {
+  const { data } = await api.post('/auth/login', { email, password, remember });
+  return data;
+}
+
+export async function logout() {
+  const { data } = await api.post('/auth/logout');
+  return data;
+}
+
+export async function requestLink(email) {
+  const { data } = await api.post('/auth/request-link', { email });
+  return data;
+}
+
+export async function activateCheck(token) {
+  const { data } = await api.post('/auth/activate/check', { token });
+  return data;
+}
+
+export async function activate({ token, password, passwordConfirm }) {
+  const { data } = await api.post('/auth/activate', { token, password, passwordConfirm });
+  return data;
+}
+
+export async function resetPassword({ token, password, passwordConfirm }) {
+  const { data } = await api.post('/auth/reset', { token, password, passwordConfirm });
+  return data;
+}
+
+export async function changePassword({ current, password, passwordConfirm }) {
+  const { data } = await api.post('/auth/change-password', { current, password, passwordConfirm });
+  return data;
+}
+
+// Perfil y mis insignias
+export async function fetchMyBadges() {
+  const { data } = await api.get('/me/badges');
+  return data;
+}
+export async function fetchMyBadge(folio) {
+  const { data } = await api.get(`/me/badges/${folio}`);
+  return data;
+}
+export async function updateMyProfile(nombre) {
+  const { data } = await api.put('/me/profile', { nombre });
   return data;
 }

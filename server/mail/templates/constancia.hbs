@@ -27,15 +27,23 @@
           </a>
         </td></tr>
 
-        <tr><td align="center" style="padding:24px 32px 0 32px;">
+        <tr><td style="padding:22px 32px 0 32px;font-size:14px;line-height:1.55;color:#333333;">
+          {{ctaIntro}}
+        </td></tr>
+        <tr><td align="center" style="padding:14px 32px 0 32px;">
           <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-            <tr><td align="center" bgcolor="#d3121e" style="border-radius:6px;">
+            <tr><td align="center" bgcolor="#C21532" style="border-radius:6px;">
               <a href="{{authLink}}" style="display:inline-block;padding:12px 28px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;font-family:Arial,Helvetica,sans-serif;">
-                Ver mis insignias
+                {{ctaText}}
               </a>
             </td></tr>
           </table>
         </td></tr>
+        {{#if isActivation}}
+        <tr><td style="padding:10px 32px 0 32px;font-size:12px;color:#8a8a8a;">
+          Es la primera vez que te enviamos una constancia. Este enlace es válido por 7 días.
+        </td></tr>
+        {{/if}}
 
         <tr><td style="padding:28px 32px 8px 32px;font-size:15px;font-weight:700;color:#1c1c1c;">
           Comparte tu logro

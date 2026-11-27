@@ -3,7 +3,6 @@
 //   - sendBatch(ctx, attendees, { onProgress }): corre con concurrencia 2.
 //   - resendAttendee / regenerateAttendee: operaciones individuales.
 // Idempotente: si ya hay Badge "sent" para el (eventId, registrationId) se omite.
-import crypto from 'crypto';
 import { GetCommand, PutCommand, UpdateCommand, QueryCommand, DeleteCommand } from '@aws-sdk/lib-dynamodb';
 import { ddb } from '../db/client.js';
 import { T } from '../db/tables.js';
@@ -13,6 +12,7 @@ import { constanciaFromOdoo } from '../constancias/fromOdoo.js';
 import { renderCorreoConstancia } from '../mail/renderMail.js';
 import { getTransport, getFrom, isTestMode, wrapForTestMode, testRecipients, isSesSandboxError } from '../mail/transport.js';
 import { postNote } from '../odoo.js';
+import { createToken } from '../auth/tokens.js';
 
 function badgeSk(eventId, registrationId) {
   return `EVENT#${eventId}#REG#${registrationId}`;
@@ -54,27 +54,19 @@ async function ensureUser(email, nombre) {
   return user;
 }
 
-async function createActivationToken(email) {
-  const raw = crypto.randomBytes(32).toString('hex');
-  const hash = crypto.createHash('sha256').update(raw).digest('hex');
-  const now = Math.floor(Date.now() / 1000);
-  const item = {
-    token: hash,
-    type: 'activation',
-    email: email.toLowerCase(),
-    usado: false,
-    createdAt: new Date().toISOString(),
-    expiresAt: now + 7 * 24 * 3600,
-  };
-  await ddb.send(new PutCommand({ TableName: T.AuthTokens.name, Item: item }));
-  return raw;
-}
-
 async function authLinkFor(user) {
   const base = (process.env.APP_URL || '').replace(/\/+$/, '');
-  if (user?.password) return `${base}/login?email=${encodeURIComponent(user.email)}`;
-  const token = await createActivationToken(user.email);
-  return `${base}/activar?token=${token}`;
+  if (user?.passwordHash) {
+    return {
+      url: `${base}/login?email=${encodeURIComponent(user.email)}`,
+      isActivation: false,
+    };
+  }
+  const token = await createToken({ type: 'activation', email: user.email });
+  return {
+    url: `${base}/activar?token=${token}`,
+    isActivation: true,
+  };
 }
 
 function putBadge(badge) {
@@ -187,7 +179,7 @@ export async function sendOneAttendee(ctx, attendee) {
   }
 
   const user = await ensureUser(emailLower, attendee.effectiveName);
-  const authLink = await authLinkFor(user);
+  const link = await authLinkFor(user);
 
   const urlPublica = `${(process.env.APP_URL || '').replace(/\/+$/, '')}/v/${folio}`;
   const pngUrl = await storage.getUrl(pngKey);
@@ -214,7 +206,8 @@ export async function sendOneAttendee(ctx, attendee) {
     fechaLarga: fechaDate,
     fecha: { year: fechaForYear.getFullYear(), month: fechaForYear.getMonth() + 1 },
     folio,
-    authLink,
+    authLink: link.url,
+    isActivation: link.isActivation,
     urlPublica,
     pngUrl,
     pdfBuffer, pngBuffer,
@@ -275,7 +268,7 @@ export async function resendAttendee(ctx, attendee) {
   ]);
   const emailLower = attendee.effectiveEmail.toLowerCase();
   const user = await ensureUser(emailLower, attendee.effectiveName);
-  const authLink = await authLinkFor(user);
+  const link = await authLinkFor(user);
   const urlPublica = `${(process.env.APP_URL || '').replace(/\/+$/, '')}/v/${existing.folio}`;
   const pngUrl = await storage.getUrl(existing.pngKey);
 
@@ -287,7 +280,9 @@ export async function resendAttendee(ctx, attendee) {
     fechaLarga: existing.pie?.[0] || '',
     fecha: { year: fechaForYear.getFullYear(), month: fechaForYear.getMonth() + 1 },
     folio: existing.folio,
-    authLink, urlPublica, pngUrl,
+    authLink: link.url,
+    isActivation: link.isActivation,
+    urlPublica, pngUrl,
     pdfBuffer, pngBuffer,
     fromEmail: process.env.FROM_EMAIL,
   });
@@ -345,17 +340,7 @@ export async function regenerateAttendee(ctx, attendee) {
   return r;
 }
 
-export async function deleteTestBadgesByEvent(eventId) {
-  const items = await listBadgesByEvent(eventId);
-  let deleted = 0;
-  for (const b of items) {
-    if (!b.isTest) continue;
-    if (b.pdfKey) { try { await storage.delete(b.pdfKey); } catch {} }
-    if (b.pngKey) { try { await storage.delete(b.pngKey); } catch {} }
-    await ddb.send(new DeleteCommand({ TableName: T.Badges.name, Key: { email: b.email, sk: b.sk } }));
-    deleted++;
-  }
-  // La plantilla vuelve a "ready" (quita sent/sentAt)
+async function resetTemplateToReady(eventId) {
   try {
     await ddb.send(new UpdateCommand({
       TableName: T.EventTemplates.name,
@@ -364,8 +349,58 @@ export async function deleteTestBadgesByEvent(eventId) {
       ExpressionAttributeNames: { '#s': 'status' },
       ExpressionAttributeValues: { ':r': 'ready' },
     }));
-  } catch (e) { /* si no existe la plantilla, ignoramos */ }
+  } catch { /* si no existe la plantilla, ignoramos */ }
+}
+
+async function deleteBadges(items, { log } = {}) {
+  let deleted = 0;
+  for (const b of items) {
+    if (b.pdfKey) { try { await storage.delete(b.pdfKey); } catch {} }
+    if (b.pngKey) { try { await storage.delete(b.pngKey); } catch {} }
+    await ddb.send(new DeleteCommand({ TableName: T.Badges.name, Key: { email: b.email, sk: b.sk } }));
+    deleted++;
+    if (log) log(b);
+  }
+  return deleted;
+}
+
+export async function deleteTestBadgesByEvent(eventId) {
+  const items = await listBadgesByEvent(eventId);
+  const deleted = await deleteBadges(items.filter((b) => b.isTest));
+  await resetTemplateToReady(eventId);
   return { deleted };
+}
+
+// Reset total: borra TODOS los badges (prueba o reales) y devuelve la plantilla a "ready".
+// No toca Odoo ni usuarios ni overrides.
+export async function resetEvent(eventId, { log } = {}) {
+  const items = await listBadgesByEvent(eventId);
+  const deleted = await deleteBadges(items, { log });
+  await resetTemplateToReady(eventId);
+  return { deleted, total: items.length };
+}
+
+// Reenvía a TODOS los que ya tienen Badge sent, usando el PDF existente y el mismo folio.
+// `getAttendeeSnapshot(registrationId)` debe devolver un objeto compatible con sendOneAttendee
+// (al menos effectiveName, effectiveEmail, emailValid, id). Si devuelve null, se omite.
+export async function resendAllForEvent(ctx, getAttendeeSnapshot, { onProgress } = {}) {
+  const badges = await listBadgesByEvent(ctx.eventId);
+  const sent = badges.filter((b) => b.status === 'sent');
+  const results = [];
+  for (const b of sent) {
+    const snap = await getAttendeeSnapshot(b.registrationId);
+    if (!snap) { results.push({ status: 'skipped', reason: 'no-attendee', attendeeId: b.registrationId }); continue; }
+    try {
+      const r = await resendAttendee(ctx, snap);
+      results.push({ ...r, attendeeId: snap.id });
+      onProgress?.({ ...r, attendeeId: snap.id });
+    } catch (err) {
+      const r = { status: 'failed', attendeeId: snap.id, error: err.message };
+      results.push(r);
+      onProgress?.(r);
+    }
+  }
+  return results;
 }
 
 export { closeBrowser, folioFor, badgeSk };

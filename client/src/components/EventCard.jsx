@@ -1,11 +1,12 @@
 import { Link } from 'react-router-dom';
+import { Calendar, Clock, MapPin } from 'lucide-react';
 import { detectCategory } from '../utils/category.js';
 import { formatLong, eventStatus, STATUS_LABEL, hoursBetween } from '../utils/date.js';
+import { templateStatusLabel } from '../utils/labels.js';
 
 function templatePillLabel(tpl) {
   if (!tpl) return { label: 'Sin plantilla', cls: 'tpl-missing' };
-  if (tpl.status === 'sent') return { label: 'Enviado', cls: 'tpl-sent' };
-  return { label: 'Plantilla lista', cls: 'tpl-ready' };
+  return { label: templateStatusLabel(tpl.status), cls: `tpl-${tpl.status}` };
 }
 
 export default function EventCard({ event, template }) {
@@ -22,10 +23,10 @@ export default function EventCard({ event, template }) {
       </div>
 
       <div className="meta">
-        <span>📅 {formatLong(event.date_begin)}</span>
-        {hours !== null && <span>⏱ Duracion: {hours} horas</span>}
+        <span><Calendar size={14} /> {formatLong(event.date_begin)}</span>
+        {hours !== null && <span><Clock size={14} /> {hours} horas</span>}
         {event.address_id && event.address_id[1] && (
-          <span>📍 {event.address_id[1]}</span>
+          <span><MapPin size={14} /> {event.address_id[1]}</span>
         )}
       </div>
 

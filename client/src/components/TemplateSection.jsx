@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Pencil, Copy, Trash2, User, RefreshCw } from 'lucide-react';
 import {
   copyTemplateFrom,
   deleteTemplate,
@@ -8,6 +9,7 @@ import {
   saveTemplate,
   templatePreviewUrl,
 } from '../api.js';
+import { templateStatusLabel } from '../utils/labels.js';
 
 const TIPOS = [
   { value: 'seminario', label: 'Seminario' },
@@ -125,27 +127,33 @@ export default function TemplateSection({ eventId, attendees, onTemplateChange }
 
   return (
     <section className="card template-section">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h2 style={{ margin: 0 }}>Plantilla de constancia</h2>
+      <header className="section-header">
+        <div>
+          <h2 style={{ margin: 0 }}>Plantilla de constancia</h2>
+          <p className="section-note">
+            {template ? 'Esta plantilla se aplica a todas las constancias de este evento.' :
+              'Define la insignia y el tipo de evento una vez para generar todas las constancias.'}
+          </p>
+        </div>
         {template && !editing && (
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn btn-ghost" onClick={() => setEditing(true)}>Editar</button>
-            <button className="btn btn-ghost" onClick={() => setShowCopy(true)}>Copiar de otro evento</button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button className="btn btn-ghost" onClick={() => setEditing(true)}><Pencil size={14} /> Editar</button>
+            <button className="btn btn-ghost" onClick={() => setShowCopy(true)}><Copy size={14} /> Copiar de otro evento</button>
             {template.status !== 'sent' && (
-              <button className="btn btn-ghost" onClick={onDelete}>Eliminar</button>
+              <button className="btn btn-ghost" onClick={onDelete}><Trash2 size={14} /> Eliminar</button>
             )}
           </div>
         )}
-      </div>
+      </header>
 
-      {error && <div className="alert" style={{ marginTop: 12 }}>{error}</div>}
+      {error && <div className="alert alert-error" style={{ marginTop: 12 }}>{error}</div>}
 
       {!template && !editing && (
         <div style={{ marginTop: 14 }}>
           <div className="empty">Este evento no tiene plantilla asignada.</div>
           <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
             <button className="btn btn-primary" onClick={() => setEditing(true)}>Agregar plantilla</button>
-            <button className="btn btn-ghost" onClick={() => setShowCopy(true)}>Copiar de otro evento</button>
+            <button className="btn btn-ghost" onClick={() => setShowCopy(true)}><Copy size={14} /> Copiar de otro evento</button>
           </div>
         </div>
       )}
@@ -231,25 +239,19 @@ export default function TemplateSection({ eventId, attendees, onTemplateChange }
               <dl className="meta-list">
                 <dt>Tipo</dt><dd>{template.tipoEvento}</dd>
                 <dt>Formato</dt><dd>{template.formato}</dd>
-                <dt>Estado</dt><dd>{template.status}</dd>
+                <dt>Estado</dt><dd>{templateStatusLabel(template.status)}</dd>
                 {template.overrides?.horas != null && <><dt>Horas</dt><dd>{template.overrides.horas}</dd></>}
                 {template.overrides?.modalidad && <><dt>Modalidad</dt><dd>{template.overrides.modalidad}</dd></>}
                 {template.overrides?.ciudad && <><dt>Ciudad</dt><dd>{template.overrides.ciudad}</dd></>}
               </dl>
             </div>
             <div className="preview-pane">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-                <strong>Vista previa</strong>
-                <select
-                  value={previewAttendeeId}
-                  onChange={(e) => { setPreviewAttendeeId(e.target.value); setPreviewVersion((v) => v + 1); }}
-                >
-                  <option value="">Primer asistente / ejemplo</option>
-                  {attendees?.filter((a) => a.emailValid).map((a) => (
-                    <option key={a.id} value={a.id}>{a.name}</option>
-                  ))}
-                </select>
-              </div>
+              <PreviewControls
+                attendees={attendees}
+                value={previewAttendeeId}
+                onChange={(v) => { setPreviewAttendeeId(v); setPreviewVersion((x) => x + 1); }}
+                onRefresh={() => setPreviewVersion((x) => x + 1)}
+              />
               {previewSrc && (
                 <img
                   className="preview-img"
@@ -271,6 +273,57 @@ export default function TemplateSection({ eventId, attendees, onTemplateChange }
         />
       )}
     </section>
+  );
+}
+
+function PreviewControls({ attendees, value, onChange, onRefresh }) {
+  const valid = (attendees || []).filter((a) => a.emailValid);
+  const current = value ? valid.find((a) => String(a.id) === String(value)) : null;
+  return (
+    <div className="preview-controls">
+      <div className="preview-controls-head">
+        <div>
+          <div className="preview-controls-title">Vista previa</div>
+          <div className="preview-controls-sub">
+            {current ? `Con los datos de ${current.effectiveName || current.name}` :
+              valid.length ? 'Con los datos del primer asistente' :
+                'Ejemplo (no hay asistentes con correo válido)'}
+          </div>
+        </div>
+        <button className="icon-btn" title="Refrescar" onClick={onRefresh}>
+          <RefreshCw size={14} />
+        </button>
+      </div>
+      {valid.length > 0 && (
+        <div className="preview-attendee-chips">
+          <button className={`chip ${!value ? 'chip-on' : ''}`} onClick={() => onChange('')}>
+            Primero / ejemplo
+          </button>
+          {valid.slice(0, 8).map((a) => (
+            <button
+              key={a.id}
+              className={`chip ${String(value) === String(a.id) ? 'chip-on' : ''}`}
+              onClick={() => onChange(String(a.id))}
+              title={a.effectiveEmail}
+            >
+              <User size={12} /> {(a.effectiveName || a.name || '').split(/\s+/).slice(0, 2).join(' ')}
+            </button>
+          ))}
+          {valid.length > 8 && (
+            <select
+              value={value || ''}
+              onChange={(e) => onChange(e.target.value)}
+              className="preview-attendee-select"
+            >
+              <option value="">Más asistentes…</option>
+              {valid.slice(8).map((a) => (
+                <option key={a.id} value={a.id}>{a.effectiveName || a.name}</option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

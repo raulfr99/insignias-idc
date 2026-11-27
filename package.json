@@ -12,9 +12,13 @@
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
     "db:init": "node server/scripts/create-tables.js",
-    "db:reset-event": "node server/scripts/reset-event.js"
+    "db:reset-event": "node server/scripts/reset-event.js",
+    "db:fix-encoding": "node server/scripts/fix-encoding.js",
+    "db:admin": "cross-env DYNAMO_ENDPOINT=http://127.0.0.1:8000 AWS_REGION=us-east-1 AWS_ACCESS_KEY_ID=local AWS_SECRET_ACCESS_KEY=local dynamodb-admin"
   },
   "devDependencies": {
-    "concurrently": "^8.2.2"
+    "concurrently": "^8.2.2",
+    "cross-env": "^10.1.0",
+    "dynamodb-admin": "^5.3.3"
   }
 }

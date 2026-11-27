@@ -13,7 +13,17 @@ import { listOverrides } from './attendees.js';
 import { applyOverride } from '../app.js';
 
 const router = Router();
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 6 * 1024 * 1024 } });
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 6 * 1024 * 1024 },
+  // Garantiza que los campos de texto del multipart se decodifiquen como UTF-8
+  // (evita que acentos se guarden como U+FFFD en Windows / curl).
+  defParamCharset: 'utf8',
+});
+
+function hasReplacement(v) {
+  return typeof v === 'string' && v.includes('�');
+}
 
 const TIPOS_EVENTO = ['seminario', 'curso', 'taller', 'diplomado', 'conferencia'];
 const STATUS = ['draft', 'ready', 'sent'];
@@ -108,6 +118,15 @@ router.put(
     try {
       const eventId = String(req.params.id);
       const existing = await getTemplate(eventId);
+
+      // Rechaza campos con U+FFFD (encoding roto) antes de guardar nada.
+      for (const [k, v] of Object.entries(req.body || {})) {
+        if (hasReplacement(v)) {
+          return res.status(400).json({
+            error: `El campo "${k}" tiene caracteres inválidos (codificación rota). Envíalo como UTF-8; desde curl usa --data-binary @archivo o -F campo=<archivo.utf8>.`,
+          });
+        }
+      }
 
       const tipoEvento = (req.body.tipoEvento || existing?.tipoEvento || 'seminario').toLowerCase();
       if (!TIPOS_EVENTO.includes(tipoEvento)) {
