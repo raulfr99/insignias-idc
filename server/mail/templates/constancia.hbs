@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Tu constancia de {{evento}}</title>
+</head>
+<body style="margin:0;padding:0;background:#f3f3f3;font-family:Arial,Helvetica,sans-serif;color:#1c1c1c;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f3f3f3;">
+    <tr><td align="center" style="padding:24px 12px;">
+      <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,0.05);">
+        <tr><td align="center" style="padding:28px 24px 8px 24px;background:#ffffff;">
+          <img src="{{logoSrc}}" alt="IDC" width="140" style="display:block;border:0;outline:none;max-width:140px;height:auto;">
+        </td></tr>
+
+        <tr><td style="padding:20px 32px 0 32px;font-size:18px;line-height:1.4;color:#1c1c1c;">
+          Hola, <strong>{{nombre}}</strong>:
+        </td></tr>
+
+        <tr><td style="padding:12px 32px 0 32px;font-size:15px;line-height:1.55;color:#333333;">
+          Gracias por participar en el <strong>{{tipoEvento}}</strong> &ldquo;{{evento}}&rdquo; el {{fecha}}. Ya puedes descargar tu constancia y compartir tu insignia.
+        </td></tr>
+
+        <tr><td align="center" style="padding:24px 32px 0 32px;">
+          <a href="{{urlPublica}}" style="text-decoration:none;display:inline-block;">
+            <img src="{{constanciaSrc}}" alt="Constancia {{evento}}" width="536" style="display:block;border:1px solid #e5e5e5;border-radius:8px;max-width:100%;height:auto;">
+          </a>
+        </td></tr>
+
+        <tr><td style="padding:22px 32px 0 32px;font-size:14px;line-height:1.55;color:#333333;">
+          {{ctaIntro}}
+        </td></tr>
+        <tr><td align="center" style="padding:14px 32px 0 32px;">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+            <tr><td align="center" bgcolor="#C21532" style="border-radius:6px;">
+              <a href="{{authLink}}" style="display:inline-block;padding:12px 28px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;font-family:Arial,Helvetica,sans-serif;">
+                {{ctaText}}
+              </a>
+            </td></tr>
+          </table>
+        </td></tr>
+        {{#if isActivation}}
+        <tr><td style="padding:10px 32px 0 32px;font-size:12px;color:#8a8a8a;">
+          Es la primera vez que te enviamos una constancia. Este enlace es válido por 7 días.
+        </td></tr>
+        {{/if}}
+
+        <tr><td style="padding:28px 32px 8px 32px;font-size:15px;font-weight:700;color:#1c1c1c;">
+          Comparte tu logro
+        </td></tr>
+        <tr><td style="padding:0 32px 8px 32px;">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+            <tr>
+              <td style="padding:4px 6px 4px 0;"><a href="{{share.linkedinCert}}" style="display:inline-block;padding:9px 14px;background:#0a66c2;color:#ffffff;text-decoration:none;border-radius:4px;font-size:13px;font-weight:600;">Agregar a LinkedIn</a></td>
+              <td style="padding:4px 6px;"><a href="{{share.linkedinShare}}" style="display:inline-block;padding:9px 14px;background:#0a66c2;color:#ffffff;text-decoration:none;border-radius:4px;font-size:13px;font-weight:600;">Publicar en LinkedIn</a></td>
+            </tr>
+            <tr>
+              <td style="padding:4px 6px 4px 0;"><a href="{{share.facebook}}" style="display:inline-block;padding:9px 14px;background:#1877f2;color:#ffffff;text-decoration:none;border-radius:4px;font-size:13px;font-weight:600;">Facebook</a></td>
+              <td style="padding:4px 6px;"><a href="{{share.twitter}}" style="display:inline-block;padding:9px 14px;background:#000000;color:#ffffff;text-decoration:none;border-radius:4px;font-size:13px;font-weight:600;">X (Twitter)</a></td>
+            </tr>
+            <tr>
+              <td style="padding:4px 6px 4px 0;"><a href="{{share.whatsapp}}" style="display:inline-block;padding:9px 14px;background:#25d366;color:#ffffff;text-decoration:none;border-radius:4px;font-size:13px;font-weight:600;">WhatsApp</a></td>
+              <td style="padding:4px 6px;"><a href="{{share.instagramPng}}" style="display:inline-block;padding:9px 14px;background:#e4405f;color:#ffffff;text-decoration:none;border-radius:4px;font-size:13px;font-weight:600;">Descargar imagen (Instagram)</a></td>
+            </tr>
+          </table>
+        </td></tr>
+
+        <tr><td style="padding:28px 32px 24px 32px;border-top:1px solid #eeeeee;font-size:12px;line-height:1.6;color:#6b6b6b;">
+          Folio <strong>{{folio}}</strong> · <a href="{{urlPublica}}" style="color:#6b6b6b;">Verificar autenticidad</a><br>
+          Soporte: <a href="mailto:{{fromEmail}}" style="color:#6b6b6b;">{{fromEmail}}</a><br>
+          Recibes este correo porque te registraste en &ldquo;{{evento}}&rdquo;.
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

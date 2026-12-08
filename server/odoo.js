@@ -44,8 +44,24 @@ export const searchRead = (model, domain = [], fields = [], options = {}) =>
 export const read = (model, ids, fields = []) =>
   executeKw(model, 'read', [ids, fields]);
 
-export const write = (model, ids, values) =>
-  executeKw(model, 'write', [ids, values]);
-
 export const fieldsGet = (model, attributes = ['string', 'type', 'required', 'help']) =>
   executeKw(model, 'fields_get', [], { attributes });
+
+// Única escritura permitida: una nota interna en el historial del registro.
+// No crea actividades ni dispara correo a los seguidores (subtype mt_note).
+export async function postNote(model, id, htmlBody) {
+  if (process.env.ODOO_NOTES_ENABLED !== 'true') {
+    throw new Error('Notas a Odoo deshabilitadas (ODOO_NOTES_ENABLED != true)');
+  }
+  return executeKw(model, 'message_post', [[Number(id)]], {
+    body: htmlBody,
+    message_type: 'comment',
+    subtype_xmlid: 'mail.mt_note',
+  });
+}
+
+// write genérico BLOQUEADO. Dejamos la export para que cualquier import antiguo
+// falle en claro en vez de modificar Odoo sin querer.
+export function write() {
+  throw new Error('Escritura en Odoo deshabilitada: usa postNote() o actualiza DynamoDB.');
+}

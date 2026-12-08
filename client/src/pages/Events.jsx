@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { fetchEvents } from '../api.js';
+import { fetchEvents, fetchTemplatesBatch } from '../api.js';
 import EventCard from '../components/EventCard.jsx';
+import { SkeletonGrid } from '../components/Skeleton.jsx';
 import { eventStatus } from '../utils/date.js';
 
 const FILTERS = [
@@ -12,6 +13,7 @@ const FILTERS = [
 
 export default function Events() {
   const [events, setEvents] = useState([]);
+  const [templates, setTemplates] = useState({});
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -22,7 +24,11 @@ export default function Events() {
     (async () => {
       try {
         const list = await fetchEvents();
-        if (alive) setEvents(list);
+        if (!alive) return;
+        setEvents(list);
+        const ids = list.map((e) => String(e.id));
+        const batch = await fetchTemplatesBatch(ids);
+        if (alive) setTemplates(batch);
       } catch (e) {
         if (alive) setError(e?.response?.data?.error || e.message);
       } finally {
@@ -70,9 +76,7 @@ export default function Events() {
         />
       </div>
 
-      {loading && (
-        <div className="loading"><div className="spinner" /><p>Consultando Odoo...</p></div>
-      )}
+      {loading && <SkeletonGrid count={6} />}
 
       {error && (
         <div className="alert">
@@ -89,7 +93,9 @@ export default function Events() {
 
       {!loading && visible.length > 0 && (
         <div className="event-grid">
-          {visible.map((ev) => <EventCard key={ev.id} event={ev} />)}
+          {visible.map((ev) => (
+            <EventCard key={ev.id} event={ev} template={templates[String(ev.id)]} />
+          ))}
         </div>
       )}
     </div>

@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Constancia - {{nombre}}</title>
+<style>
+  {{{fontFaces}}}
+
+  @page { size: 1441px 1296px; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1441px; height: 1296px; }
+  body {
+    font-family: 'Outfit', sans-serif;
+    color: #1d1d1b;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .hoja {
+    position: relative;
+    width: 1441px;
+    height: 1296px;
+    overflow: hidden;
+    background: #f7f7f7 url('{{{assets.fondo}}}') center / cover no-repeat;
+    display: grid;
+    grid-template-rows: 300px 1fr 440px;
+    padding: 0;
+  }
+
+  /* -------------- CABECERA: logo + "IDC ASESORES Y CONSULTORES" -------------- */
+  .header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding-top: 100px;
+    gap: 42px;
+  }
+  .header .logo {
+    width: 420px;
+    height: auto;
+    display: block;
+  }
+  .sello-emisor {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+  }
+  .sello-emisor .deco {
+    width: 78px;
+    height: 2px;
+    background: linear-gradient(90deg, rgba(180,142,80,0.1), rgba(180,142,80,0.9));
+    position: relative;
+  }
+  .sello-emisor .deco.right {
+    background: linear-gradient(90deg, rgba(180,142,80,0.9), rgba(180,142,80,0.1));
+  }
+  .sello-emisor .deco::before {
+    content: '';
+    position: absolute;
+    right: -4px; top: -3px;
+    width: 8px; height: 8px;
+    background: #b48e50;
+    border-radius: 50%;
+  }
+  .sello-emisor .deco.right::before {
+    left: -4px; right: auto;
+  }
+  .sello-emisor .texto {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.42em;
+    text-transform: uppercase;
+    color: #1d1d1b;
+    padding-left: 0.42em;
+  }
+
+  /* -------------- CUERPO: Otorga / CONSTANCIA / A / nombre / leyenda / evento -------------- */
+  .cuerpo {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 0 160px;
+    gap: 14px;
+  }
+  .otorga {
+    font-size: 20px;
+    letter-spacing: 0.32em;
+    text-transform: uppercase;
+    color: #6b6b6b;
+    font-weight: 400;
+    padding-left: 0.32em;
+  }
+  .constancia-word {
+    font-size: 92px;
+    letter-spacing: 0.32em;
+    text-transform: uppercase;
+    color: #C21532;
+    font-weight: 500;
+    padding-left: 0.32em;
+    line-height: 1;
+    margin-bottom: 6px;
+  }
+  .a-marker {
+    font-size: 22px;
+    letter-spacing: 0.44em;
+    color: #1d1d1b;
+    font-weight: 400;
+    padding-left: 0.44em;
+  }
+  .nombre {
+    font-size: 54px;
+    line-height: 1.08;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+    color: #1d1d1b;
+    max-width: 1080px;
+    margin: 10px 0;
+  }
+  .leyenda {
+    font-size: 20px;
+    font-weight: 400;
+    color: #6b6b6b;
+    margin-top: 14px;
+  }
+  .evento {
+    font-size: 44px;
+    line-height: 1.12;
+    font-weight: 700;
+    color: #C21532;
+    text-transform: uppercase;
+    letter-spacing: 0.01em;
+    max-width: 1100px;
+  }
+
+  /* -------------- FOOTER: insignia GRANDE + 4 info-cards en 2x2 -------------- */
+  .footer {
+    display: grid;
+    grid-template-columns: 440px 1fr;
+    align-items: center;
+    column-gap: 70px;
+    padding: 0 110px 160px 110px;   /* +50px bottom = insignia sube */
+  }
+  .insignia-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    max-height: 460px;
+  }
+  .insignia-wrap img {
+    width: 100%;
+    max-width: 440px;
+    height: auto;
+    display: block;
+    filter: drop-shadow(0 6px 18px rgba(0,0,0,0.08));
+  }
+
+  /* 2 columnas x 2 filas: cada card tiene ~350px de ancho, sobra aire. */
+  .info-cards {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-auto-rows: 1fr;
+    gap: 28px 42px;
+    align-items: start;
+  }
+  .info-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 6px 0 6px 18px;
+    position: relative;
+    min-width: 0;
+    border-left: 2px solid rgba(180,142,80,0.5);
+  }
+  .info-card .ic-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #6b6b6b;
+  }
+  .info-card .ic-icon {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    color: #C21532;
+  }
+  .info-card .ic-label {
+    font-size: 13px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: #6b6b6b;
+    font-weight: 500;
+    padding-left: 0.22em;
+  }
+  .info-card .ic-value {
+    font-size: 20px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    color: #1d1d1b;
+    line-height: 1.2;
+    overflow-wrap: break-word;
+    word-break: normal;   /* respeta palabras, no parte letra por letra */
+    hyphens: manual;
+  }
+
+  .folio {
+    position: absolute;
+    bottom: 56px;
+    left: 0; right: 0;
+    text-align: center;
+    font-size: 11px;
+    letter-spacing: 0.22em;
+    color: #9a9a9a;
+    text-transform: uppercase;
+  }
+</style>
+</head>
+<body>
+  <div class="hoja">
+
+    <!-- CABECERA -->
+    <div class="header">
+      <img class="logo" src="{{{assets.logo}}}" alt="IDC">
+      <div class="sello-emisor">
+        <div class="deco"></div>
+        <div class="texto">IDC ASESORES Y CONSULTORES</div>
+        <div class="deco right"></div>
+      </div>
+    </div>
+
+    <!-- CUERPO -->
+    <div class="cuerpo">
+      <p class="otorga">Otorga la presente</p>
+      <h2 class="constancia-word">Constancia</h2>
+      <p class="a-marker">A:</p>
+      <h1 class="nombre" id="nombre">{{nombre}}</h1>
+      <p class="leyenda">Por su participación en el {{tipoEvento}}</p>
+      <p class="evento" id="evento">{{evento}}</p>
+    </div>
+
+    <!-- FOOTER: insignia + 4 info-cards -->
+    <div class="footer">
+      <div class="insignia-wrap">
+        <img src="{{{assets.insignia}}}" alt="Insignia">
+      </div>
+
+      <div class="info-cards">
+        {{#if pie.[0]}}
+        <div class="info-card">
+          <div class="ic-head">
+            <svg class="ic-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="18" rx="2"/>
+              <line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/>
+              <line x1="3" y1="10" x2="21" y2="10"/>
+            </svg>
+            <span class="ic-label">Fecha</span>
+          </div>
+          <div class="ic-value">{{pie.[0]}}</div>
+        </div>
+        {{/if}}
+
+        {{#if pie.[1]}}
+        <div class="info-card">
+          <div class="ic-head">
+            <svg class="ic-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="4" width="20" height="14" rx="2"/>
+              <line x1="8" y1="22" x2="16" y2="22"/>
+              <line x1="12" y1="18" x2="12" y2="22"/>
+            </svg>
+            <span class="ic-label">Modalidad</span>
+          </div>
+          <div class="ic-value">{{pie.[1]}}</div>
+        </div>
+        {{/if}}
+
+        {{#if pie.[2]}}
+        <div class="info-card">
+          <div class="ic-head">
+            <svg class="ic-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"/>
+              <polyline points="12 6 12 12 16 14"/>
+            </svg>
+            <span class="ic-label">Duración</span>
+          </div>
+          <div class="ic-value">{{pie.[2]}}</div>
+        </div>
+        {{/if}}
+
+        {{#if pie.[3]}}
+        <div class="info-card">
+          <div class="ic-head">
+            <svg class="ic-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="8" y1="13" x2="16" y2="13"/>
+              <line x1="8" y1="17" x2="16" y2="17"/>
+            </svg>
+            <span class="ic-label">Formato</span>
+          </div>
+          <div class="ic-value">{{pie.[3]}}</div>
+        </div>
+        {{/if}}
+      </div>
+    </div>
+
+    {{#if folio}}<p class="folio">Folio: {{folio}}</p>{{/if}}
+  </div>
+
+  <script>
+    // Auto-shrink del nombre y del evento para que nunca desborden más de 2 líneas.
+    window.ajustarNombre = function () {
+      var el = document.getElementById('nombre');
+      if (el) {
+        var size = 54;
+        el.style.fontSize = size + 'px';
+        while (size > 28) {
+          var lh = parseFloat(getComputedStyle(el).lineHeight);
+          if (el.scrollHeight <= lh * 2 + 2) break;
+          size -= 2;
+          el.style.fontSize = size + 'px';
+        }
+      }
+      var ev = document.getElementById('evento');
+      if (ev) {
+        var es = 44;
+        ev.style.fontSize = es + 'px';
+        while (es > 24) {
+          var lh2 = parseFloat(getComputedStyle(ev).lineHeight);
+          if (ev.scrollHeight <= lh2 * 2 + 2) break;
+          es -= 2;
+          ev.style.fontSize = es + 'px';
+        }
+      }
+      // Auto-shrink de los valores de las info-cards: baja el tamaño hasta que
+      // el texto quepa en máximo 2 líneas (y nunca overflow horizontal).
+      var vals = document.querySelectorAll('.info-card .ic-value');
+      vals.forEach(function (v) {
+        var s = 20;
+        v.style.fontSize = s + 'px';
+        while (s > 12) {
+          var lh = parseFloat(getComputedStyle(v).lineHeight);
+          var fits = v.scrollHeight <= lh * 2 + 2 && v.scrollWidth <= v.clientWidth + 1;
+          if (fits) break;
+          s -= 1;
+          v.style.fontSize = s + 'px';
+        }
+      });
+    };
+    document.fonts.ready.then(window.ajustarNombre);
+  </script>
+</body>
+</html>

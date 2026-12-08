@@ -1,73 +1,242 @@
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Award, Mail, Share2, Calendar, Clock, Monitor, MapPin, ChevronLeft, ChevronRight } from 'lucide-react';
 import { CATEGORIES } from '../utils/category.js';
+import { useAuth } from '../auth/AuthContext.jsx';
+import { fetchPublicEvents } from '../api.js';
+import { formatLong, eventStatus, hoursBetween } from '../utils/date.js';
+
+import fondoLanding from '../assets/fondoLanding.png';
+import insigniaFiscal from '../assets/Insignias-fiscal.png';
+import insigniaSS from '../assets/Insignias-ss.png';
+import insigniaCE from '../assets/Insignias-ce.png';
+import insigniaJE from '../assets/Insignias-je.png';
+import insigniaFinanzas from '../assets/Insignias-finanzas.png';
+import insigniaLaboral from '../assets/Insignias-laboral.png';
 
 const CAT_ORDER = ['fiscal', 'seguridad', 'comercio', 'juridico', 'finanzas', 'laboral'];
+const CAT_IMG = {
+  fiscal: insigniaFiscal,
+  seguridad: insigniaSS,
+  comercio: insigniaCE,
+  juridico: insigniaJE,
+  finanzas: insigniaFinanzas,
+  laboral: insigniaLaboral,
+};
 
 export default function Landing() {
+  const { user } = useAuth();
+  const ctaHref = user ? '/mis-insignias' : '/explora';
+
+  const [events, setEvents] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    fetchPublicEvents()
+      .then((list) => {
+        if (!alive) return;
+        // Solo próximos y en curso, ordenados por fecha.
+        const now = new Date();
+        const filtered = list.filter((e) => {
+          const s = eventStatus(e.date_begin, e.date_end);
+          return s === 'upcoming' || s === 'live';
+        });
+        filtered.sort((a, b) => (a.date_begin || '').localeCompare(b.date_begin || ''));
+        setEvents(filtered);
+      })
+      .catch(() => { /* carrusel se oculta si falla */ });
+    return () => { alive = false; };
+  }, []);
+
   return (
-    <div className="page">
-      <section className="hero">
-        <div>
-          <span className="spark">✦</span>
-          <h1>Tu actualizacion profesional, respaldada por expertos.</h1>
-          <p>
-            Consulta, descarga y comparte las <strong>Insignias Digitales IDC</strong> de tus
-            seminarios y eventos. Acredita tu dominio tecnico y demuestra tu compromiso con la
-            excelencia empresarial en cada etapa de tu carrera.
-          </p>
-          <div className="accent" />
-        </div>
-        <div className="hero-art">
-          <div className="big-word">
-            INSIGNIAS<br />DIGITALES<br />IDC
+    <div>
+      {/* ============== HERO (fondoLanding como background único) ============== */}
+      <section
+        className="landing-hero"
+        style={{ backgroundImage: `url(${fondoLanding})` }}
+      >
+        <div className="landing-hero-overlay" />
+        <div className="landing-hero-inner">
+          <div className="landing-hero-content">
+            <div className="eyebrow">Insignias digitales IDC</div>
+            <h1>Tu actualización profesional, <br />respaldada por expertos.</h1>
+            <p>
+              Consulta, descarga y comparte tus constancias de los seminarios y eventos de IDC.
+              Acredita tu dominio técnico y demuestra tu compromiso con la excelencia empresarial.
+            </p>
+            <div className="landing-hero-cta">
+              <Link to={ctaHref} className="btn btn-primary btn-lg">
+                {user ? 'Ver mis insignias' : 'Explora nuestros eventos'}
+              </Link>
+              {!user && <Link to="/login" className="btn btn-ghost btn-lg">Iniciar sesión</Link>}
+              {user?.role === 'admin' && <Link to="/eventos" className="btn btn-ghost btn-lg">Panel admin</Link>}
+            </div>
           </div>
         </div>
       </section>
 
-      <section>
-        <h2 className="section-title">Mas que un certificado: un sello de especializacion y acompanamiento</h2>
-        <p className="section-lead">
-          Obtener una <strong>insignia IDC</strong> valida que cuentas con las herramientas practicas para tomar
-          decisiones estrategicas. Al capacitarte en nuestros seminarios y eventos, accedes a un
-          ecosistema de conocimiento disenado para blindar tu operacion diaria.
-        </p>
+      {/* ============== CARRUSEL DE EVENTOS PRÓXIMOS ============== */}
+      {events.length > 0 && (
+        <section className="page" style={{ paddingTop: 24, paddingBottom: 24 }}>
+          <EventsCarousel events={events} />
+        </section>
+      )}
 
-        <h3 style={{ marginTop: 32, marginBottom: 16, fontSize: 18 }}>
-          Nuestros programas de capacitacion cubren las areas clave
-        </h3>
-        <div className="cat-grid">
+      {/* ============== CÓMO FUNCIONA ============== */}
+      <section className="page" style={{ paddingTop: 24 }}>
+        <h2 className="section-title">Cómo funciona</h2>
+        <div className="how-grid">
+          <article className="how-card">
+            <div className="how-icon"><Award size={28} /></div>
+            <h3>Asistes a tu evento</h3>
+            <p>Participas en un seminario, curso o taller de IDC. Nosotros lo tomamos desde ahí.</p>
+          </article>
+          <article className="how-card">
+            <div className="how-icon"><Mail size={28} /></div>
+            <h3>Recibes tu constancia por correo</h3>
+            <p>Un correo con el PDF listo para imprimir y un botón para crear tu cuenta y ver tu historial.</p>
+          </article>
+          <article className="how-card">
+            <div className="how-icon"><Share2 size={28} /></div>
+            <h3>La compartes en tus redes</h3>
+            <p>Un clic para agregarla a tu perfil de LinkedIn o publicarla en Facebook, X o WhatsApp.</p>
+          </article>
+        </div>
+      </section>
+
+      {/* ============== NUESTROS PROGRAMAS (con insignias reales) ============== */}
+      <section className="page" style={{ paddingTop: 48 }}>
+        <h2 className="section-title">Nuestros programas</h2>
+        <p className="section-lead">
+          Capacitación práctica en las áreas que más impactan tu operación diaria.
+          Cada insignia que obtienes queda en tu perfil como evidencia de tu especialización.
+        </p>
+        <div className="insignias-grid">
           {CAT_ORDER.map((key) => {
             const cat = CATEGORIES[key];
+            const img = CAT_IMG[key];
             return (
-              <div key={key} className="cat-chip">
-                <div className="cat-ring">
-                  <div className="circle" style={{ background: cat.color }}>
-                    <span style={{ fontSize: 18 }}>▼</span>
-                  </div>
+              <article key={key} className="insignia-card">
+                <div className="insignia-card-img">
+                  <img src={img} alt={`Insignia IDC ${cat.label}`} />
                 </div>
-                <div style={{ fontWeight: 700, fontSize: 13, letterSpacing: 1 }}>
-                  IDC {cat.label}
+                <div className="insignia-card-label" style={{ color: cat.color }}>
+                  <span className="insignia-card-eyebrow">IDC</span>
+                  <strong>{cat.label}</strong>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
       </section>
 
-      <section className="cta-block">
-        <div className="cta-art">+</div>
+      <footer className="landing-footer">
+        <div className="landing-footer-inner">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <img src="/logo-idc.png" alt="IDC" style={{ height: 32 }} />
+            <span style={{ color: 'var(--idc-muted)', fontSize: 13 }}>
+              © {new Date().getFullYear()} IDC Asesores
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: 18, fontSize: 13 }}>
+            <a href="https://idconline.mx" target="_blank" rel="noreferrer">idconline.mx</a>
+            <a href="#">Aviso de privacidad</a>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+function EventsCarousel({ events }) {
+  const scrollerRef = useRef(null);
+  const [canLeft, setCanLeft] = useState(false);
+  const [canRight, setCanRight] = useState(false);
+
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    function update() {
+      setCanLeft(el.scrollLeft > 8);
+      setCanRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 8);
+    }
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    return () => {
+      el.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, [events.length]);
+
+  function scrollBy(dir) {
+    const el = scrollerRef.current;
+    if (!el) return;
+    el.scrollBy({ left: dir * (el.clientWidth * 0.8), behavior: 'smooth' });
+  }
+
+  return (
+    <div className="events-carousel">
+      <div className="events-carousel-head">
         <div>
-          <h2>¿Listo para sumar tu siguiente insignia?</h2>
-          <p>
-            El entorno normativo y financiero cambia todos los dias. Mantente a la vanguardia y sigue
-            construyendo tu ruta de especializacion con nuestros proximos seminarios.
+          <h2 className="section-title" style={{ margin: 0 }}>Próximos eventos</h2>
+          <p className="section-lead" style={{ margin: '4px 0 0' }}>
+            Regístrate y recibe una insignia digital IDC al participar.
           </p>
-          <Link to="/mis-insignias" className="cta-btn">Consultar mis insignias</Link>
-          <Link to="/eventos" className="cta-btn" style={{ background: '#1C1C1C', marginLeft: 10 }}>
-            Ver eventos
+        </div>
+        <div className="events-carousel-nav">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => scrollBy(-1)}
+            disabled={!canLeft}
+            aria-label="Anterior"
+          >
+            <ChevronLeft size={18} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => scrollBy(1)}
+            disabled={!canRight}
+            aria-label="Siguiente"
+          >
+            <ChevronRight size={18} />
+          </button>
+          <Link to="/explora" className="btn btn-ghost btn-sm" style={{ marginLeft: 8 }}>
+            Ver todos
           </Link>
         </div>
-      </section>
+      </div>
+
+      <div className="events-carousel-scroller" ref={scrollerRef}>
+        {events.map((e) => (
+          <Link key={e.id} to={`/explora/${e.id}`} className="events-carousel-card">
+            <div className="events-carousel-card-head">
+              <div>
+                <div className="events-carousel-eyebrow">
+                  {eventStatus(e.date_begin, e.date_end) === 'live' ? 'EN CURSO' : 'PRÓXIMO'}
+                </div>
+                <h3>{e.name}</h3>
+              </div>
+              {e.insigniaUrl && (
+                <img src={e.insigniaUrl} alt="" className="events-carousel-badge" />
+              )}
+            </div>
+            <div className="events-carousel-meta">
+              <span><Calendar size={13} /> {formatLong(e.date_begin)}</span>
+              {hoursBetween(e.date_begin, e.date_end) !== null && (
+                <span><Clock size={13} /> {hoursBetween(e.date_begin, e.date_end)} horas</span>
+              )}
+              {e.isOnline
+                ? <span><Monitor size={13} /> Online</span>
+                : e.ubicacion && <span><MapPin size={13} /> {e.ubicacion}</span>}
+            </div>
+            <div className="events-carousel-card-foot">
+              <span>Más información →</span>
+            </div>
+          </Link>
+        ))}
+      </div>
     </div>
   );
 }

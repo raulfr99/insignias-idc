@@ -1,0 +1,17 @@
+services:
+  dynamodb:
+    image: amazon/dynamodb-local:latest
+    container_name: insignias-idc-dynamodb
+    restart: unless-stopped
+    # El usuario 'dynamodblocal' (uid 1000) por defecto no siempre puede escribir
+    # en volúmenes Docker Desktop (Windows). Corremos como root para evitarlo.
+    user: root
+    command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-dbPath", "/home/dynamodblocal/data"]
+    working_dir: /home/dynamodblocal
+    ports:
+      - "8000:8000"
+    volumes:
+      - dynamodb-data:/home/dynamodblocal/data
+
+volumes:
+  dynamodb-data:
