@@ -3,8 +3,10 @@ import {
   fetchSendSummary, fetchSendStatus, sendBatch, sendTest,
   deleteTestBadges, resendAll, resetEventSend,
 } from '../api.js';
+import { useUI } from './UIProvider.jsx';
 
 export default function SendModal({ eventId, onClose, onFinished }) {
+  const { confirm, prompt, toast } = useUI();
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -79,29 +81,70 @@ export default function SendModal({ eventId, onClose, onFinished }) {
   }
 
   async function onBatch() {
-    if (!window.confirm(`Enviar constancias a ${summary.aEnviar} asistentes. ¿Continuar?`)) return;
+    const ok = await confirm({
+      title: 'Enviar constancias',
+      message: `Se enviarán constancias a ${summary.aEnviar} asistentes. ¿Continuar?`,
+      confirmText: 'Enviar ahora',
+    });
+    if (!ok) return;
     try { await sendBatch(eventId); startPolling(); }
     catch (e) { setError(e?.response?.data?.error || e.message); }
   }
 
   async function onResendAll() {
-    const typed = window.prompt(`Esto reenviará la misma constancia a los ${summary.yaEnviados} asistentes ya enviados.\n\nEscribe el número ${summary.yaEnviados} para confirmar:`);
-    if (String(typed) !== String(summary.yaEnviados)) return;
-    try { await resendAll(eventId); startPolling(); }
-    catch (e) { setError(e?.response?.data?.error || e.message); }
+    const answer = await prompt({
+      title: 'Reenviar a todos los asistentes',
+      message: `Esto reenviará la misma constancia a los ${summary.yaEnviados} asistentes que ya la recibieron. Escribe el número ${summary.yaEnviados} para confirmar.`,
+      placeholder: String(summary.yaEnviados),
+      expectedValue: summary.yaEnviados,
+      confirmText: 'Reenviar',
+      danger: true,
+    });
+    if (answer == null) return;
+    try {
+      await resendAll(eventId);
+      startPolling();
+    } catch (e) {
+      setError(e?.response?.data?.error || e.message);
+      toast(e?.response?.data?.error || e.message, { type: 'error' });
+    }
   }
 
   async function onDeleteTestBadges() {
-    if (!window.confirm('¿Borrar las constancias de prueba de este evento?')) return;
-    try { await deleteTestBadges(eventId); await reloadSummary(); onFinished?.(); }
-    catch (e) { setError(e?.response?.data?.error || e.message); }
+    const ok = await confirm({
+      title: 'Borrar constancias de prueba',
+      message: 'Se eliminarán todas las constancias de prueba generadas para este evento.',
+      confirmText: 'Borrar',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await deleteTestBadges(eventId);
+      await reloadSummary();
+      onFinished?.();
+      toast('Constancias de prueba borradas', { type: 'success' });
+    } catch (e) { setError(e?.response?.data?.error || e.message); }
   }
 
   async function onReset() {
-    const typed = window.prompt(`Reiniciar envío borrará TODAS las constancias (prueba o reales) del evento ${eventId}.\n\nEscribe ${eventId} para confirmar:`);
-    if (String(typed) !== String(eventId)) return;
-    try { await resetEventSend(eventId); await reloadSummary(); onFinished?.(); }
-    catch (e) { setError(e?.response?.data?.error || e.message); }
+    const answer = await prompt({
+      title: 'Reiniciar envío del evento',
+      message: `Esto borrará TODAS las constancias (prueba o reales) del evento ${eventId}. Escribe ${eventId} para confirmar.`,
+      placeholder: String(eventId),
+      expectedValue: eventId,
+      confirmText: 'Reiniciar',
+      danger: true,
+    });
+    if (answer == null) return;
+    try {
+      await resetEventSend(eventId);
+      await reloadSummary();
+      onFinished?.();
+      toast('Envío reiniciado', { type: 'success' });
+    } catch (e) {
+      setError(e?.response?.data?.error || e.message);
+      toast(e?.response?.data?.error || e.message, { type: 'error' });
+    }
   }
 
   if (loading) {

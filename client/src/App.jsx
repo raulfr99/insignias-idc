@@ -10,6 +10,10 @@ import Acceso from './pages/Acceso.jsx';
 import Activar from './pages/Activar.jsx';
 import Restablecer from './pages/Restablecer.jsx';
 import Perfil from './pages/Perfil.jsx';
+import Claim from './pages/Claim.jsx';
+import Reclamar from './pages/Reclamar.jsx';
+import Explora from './pages/Explora.jsx';
+import EventoPublico from './pages/EventoPublico.jsx';
 import { AuthProvider, RequireAuth, RequireAdmin } from './auth/AuthContext.jsx';
 
 export default function App() {
@@ -22,6 +26,10 @@ export default function App() {
         <Route path="/acceso" element={<Acceso />} />
         <Route path="/activar" element={<Activar />} />
         <Route path="/restablecer" element={<Restablecer />} />
+        <Route path="/claim" element={<Claim />} />
+        <Route path="/reclamar" element={<Reclamar />} />
+        <Route path="/explora" element={<Explora />} />
+        <Route path="/explora/:id" element={<EventoPublico />} />
 
         <Route path="/mis-insignias" element={<RequireAuth><MyBadges /></RequireAuth>} />
         <Route path="/mis-insignias/:folio" element={<RequireAuth><BadgeDetail /></RequireAuth>} />

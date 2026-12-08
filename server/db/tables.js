@@ -69,6 +69,32 @@ export const TABLES = [
     },
   },
   {
+    // Vincula una insignia (folio) a un usuario reclamante. Sirve como fuente
+    // de verdad de "qué insignias son de quién" independiente del email del
+    // registro en Odoo. Un usuario puede tener N folios; cada (ownerEmail, folio)
+    // es único.
+    logicalName: 'BadgeClaims',
+    schema: {
+      AttributeDefinitions: [
+        { AttributeName: 'ownerEmail', AttributeType: 'S' },
+        { AttributeName: 'folio', AttributeType: 'S' },
+      ],
+      KeySchema: [
+        { AttributeName: 'ownerEmail', KeyType: 'HASH' },
+        { AttributeName: 'folio', KeyType: 'RANGE' },
+      ],
+      GlobalSecondaryIndexes: [
+        {
+          // Para prevenir doble reclamo del mismo folio y para admin-tooling.
+          IndexName: 'byFolio',
+          KeySchema: [{ AttributeName: 'folio', KeyType: 'HASH' }],
+          Projection: { ProjectionType: 'ALL' },
+        },
+      ],
+      BillingMode: 'PAY_PER_REQUEST',
+    },
+  },
+  {
     logicalName: 'AuthTokens',
     schema: {
       AttributeDefinitions: [{ AttributeName: 'token', AttributeType: 'S' }],

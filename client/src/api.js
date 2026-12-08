@@ -7,6 +7,32 @@ const api = axios.create({
   headers: { 'X-Requested-With': 'XMLHttpRequest' },
 });
 
+// Rutas donde un 401 es ESPERADO (ej: /auth/me al cargar la app sin sesión):
+// no queremos disparar el evento global en esos casos.
+const SILENT_401 = [
+  /\/auth\/me$/,
+  /\/auth\/login$/,
+  /\/auth\/activate\b/,
+  /\/auth\/reset$/,
+  /\/auth\/request-link$/,
+  /\/claim\/check$/,
+  /\/claim$/,
+  /\/claim\/request-pending$/,
+];
+
+api.interceptors.response.use(
+  (r) => r,
+  (err) => {
+    const status = err?.response?.status;
+    const url = err?.config?.url || '';
+    if (status === 401 && !SILENT_401.some((rx) => rx.test(url))) {
+      // El contexto escucha este evento, limpia user y redirige a /login.
+      window.dispatchEvent(new CustomEvent('idc:auth-expired', { detail: { url } }));
+    }
+    return Promise.reject(err);
+  },
+);
+
 export default api;
 
 export async function fetchEvents(limit = 200) {
@@ -54,8 +80,12 @@ export async function fetchTemplate(eventId) {
 export async function saveTemplate(eventId, form) {
   const fd = new FormData();
   if (form.insignia instanceof File) fd.append('insignia', form.insignia);
+  if (form.fondo instanceof File) fd.append('fondo', form.fondo);
+  if (form.resetFondo) fd.append('resetFondo', 'true');
   if (form.tipoEvento) fd.append('tipoEvento', form.tipoEvento);
   if (form.formato) fd.append('formato', form.formato);
+  // Siempre mandamos descripcion si está presente (incluso vacía → borra override).
+  if (form.descripcion !== undefined) fd.append('descripcion', form.descripcion);
   for (const k of ['horas', 'modalidad', 'ciudad']) {
     if (form[k] !== undefined && form[k] !== null) fd.append(k, form[k]);
   }
@@ -201,5 +231,44 @@ export async function fetchMyBadge(folio) {
 }
 export async function updateMyProfile(nombre) {
   const { data } = await api.put('/me/profile', { nombre });
+  return data;
+}
+
+export async function selfClaimBadge(folio) {
+  const { data } = await api.post('/me/badges/claim', { folio });
+  return data;
+}
+
+// --- Eventos públicos (usuarios no admin + visitantes) ----------------------
+
+export async function fetchPublicEvents() {
+  const { data } = await api.get('/public/events');
+  return data;
+}
+
+export async function fetchPublicEvent(id) {
+  const { data } = await api.get(`/public/events/${id}`);
+  return data;
+}
+
+export async function postEventInterest(id, payload) {
+  const { data } = await api.post(`/public/events/${id}/interest`, payload);
+  return data;
+}
+
+// --- Claim flow (reclamar insignia desde token del correo) ------------------
+
+export async function checkClaimToken(token) {
+  const { data } = await api.get('/claim/check', { params: { t: token } });
+  return data;
+}
+
+export async function claimBadge(payload) {
+  const { data } = await api.post('/claim', payload);
+  return data;
+}
+
+export async function requestPendingClaims(email) {
+  const { data } = await api.post('/claim/request-pending', { email });
   return data;
 }

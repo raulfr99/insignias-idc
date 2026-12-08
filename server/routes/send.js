@@ -44,6 +44,7 @@ async function loadContext(eventId) {
     event,
     template,
     insigniaSource: template.insigniaKey ? `storage:${template.insigniaKey}` : undefined,
+    fondoSource: template.fondoKey ? `storage:${template.fondoKey}` : undefined,
   };
 }
 
@@ -119,6 +120,7 @@ router.post('/events/:id/send/test', requireAdmin, async (req, res, next) => {
       { id: first.id || 0, name: first.effectiveName, email: first.effectiveEmail || to },
       {
         insignia: ctx.insigniaSource,
+        fondo: ctx.fondoSource,
         tipoEvento: ctx.template.tipoEvento,
         formato: ctx.template.formato,
         ...(ctx.template.overrides || {}),

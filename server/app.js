@@ -8,6 +8,8 @@ import attendeesRouter, { listOverrides } from './routes/attendees.js';
 import sendRouter from './routes/send.js';
 import authRouter from './routes/auth.js';
 import meRouter from './routes/me.js';
+import claimsRouter from './routes/claims.js';
+import publicRouter from './routes/public.js';
 import { storage } from './storage/index.js';
 import { QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { ddb } from './db/client.js';
@@ -162,6 +164,8 @@ export function createApp() {
 
   app.use('/api', authRouter);
   app.use('/api', meRouter);
+  app.use('/api', claimsRouter);
+  app.use('/api', publicRouter);
   app.use('/api', templatesRouter);
   app.use('/api', attendeesRouter);
   app.use('/api', sendRouter);
@@ -193,11 +197,17 @@ async function guardStorageKey(key, user) {
       Limit: 1,
     }));
     const b = r.Items?.[0];
-    if (!b || b.email !== user.email.toLowerCase() || String(b.eventId) !== String(eventId)) {
+    if (!b
+      || String(b.eventId) !== String(eventId)
+      || (b.claimedBy || '').toLowerCase() !== user.email.toLowerCase()) {
       return { status: 403, message: 'No tienes permiso para este PDF.' };
     }
     return null;
   }
+  // Insignias y fondos de plantillas: públicos (son assets de marketing).
+  if (/^templates\/\d+\/(insignia\.png|fondo\.(jpg|png))$/.test(key)) return null;
+  // Logo IDC y otros assets estáticos: públicos.
+  if (/^assets\/logo-idc\.png$/.test(key)) return null;
   // Resto: admin only
   if (!user) return { status: 401, message: 'Inicia sesión para ver este archivo.' };
   if (user.role !== 'admin') return { status: 403, message: 'Se requiere rol admin.' };

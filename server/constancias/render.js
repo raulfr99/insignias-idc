@@ -52,7 +52,7 @@ async function toDataUri(source) {
 async function fontFaces() {
   if (cache.has('__fonts')) return cache.get('__fonts');
   const css = [];
-  for (const weight of [400, 700]) {
+  for (const weight of [400, 500, 600, 700]) {
     const file = require.resolve(`@fontsource/outfit/files/outfit-latin-${weight}-normal.woff2`);
     const b64 = (await readFile(file)).toString('base64');
     css.push(`@font-face{font-family:'Outfit';font-weight:${weight};font-style:normal;src:url(data:font/woff2;base64,${b64}) format('woff2');}`);

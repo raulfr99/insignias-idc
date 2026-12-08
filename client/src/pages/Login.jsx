@@ -71,7 +71,7 @@ export default function Login() {
       <div className="auth-links">
         <Link to="/acceso">¿Olvidaste tu contraseña?</Link>
         <span className="auth-links-sep">·</span>
-        <Link to="/acceso">¿Primera vez? Recibe tu enlace</Link>
+        <Link to="/reclamar">¿Asististe a un evento y no activaste tu constancia?</Link>
       </div>
     </AuthLayout>
   );

@@ -2,6 +2,19 @@
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
   'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
+// En Odoo, event.address_id suele traer el nombre del partner organizador
+// ("IDC ASESORES Y CONSULTORES"), que es basura como "ciudad". Detectamos esos
+// nombres corporativos para no inflar la modalidad con el nombre completo.
+const COMPANY_RX = /asesor|consultor|idc|\bs\.?a\.?\b|\bs\.?c\.?\b|\bsapi\b|\bsrl\b/i;
+function looksLikeCompany(s) {
+  if (!s) return false;
+  return COMPANY_RX.test(s) || s.length > 30;
+}
+function cleanCiudad(addr) {
+  if (!addr || looksLikeCompany(addr)) return '';
+  return addr;
+}
+
 // Odoo entrega "YYYY-MM-DD HH:mm:ss" en UTC.
 function parseOdooDate(v) {
   if (!v) return null;
@@ -33,9 +46,12 @@ function horas(begin, end) {
  */
 export function constanciaFromOdoo(event, registration, overrides = {}) {
   const h = overrides.horas ?? horas(event.date_begin, event.date_end);
-  const ciudad = overrides.ciudad ?? (event.address_id?.[1] || 'CDMX');
-  const modalidad = overrides.modalidad
-    ?? (event.in_online ? `Streaming ${ciudad}` : `Presencial ${ciudad}`);
+  const ciudad = overrides.ciudad ?? cleanCiudad(event.address_id?.[1]);
+  const modalidad = overrides.modalidad ?? (
+    event.in_online
+      ? (ciudad ? `Streaming ${ciudad}` : 'En línea')
+      : (ciudad ? `Presencial ${ciudad}` : 'Presencial')
+  );
 
   const pie = overrides.pie ?? [
     fechaLarga(event.date_begin, event.date_tz || undefined),
@@ -50,6 +66,7 @@ export function constanciaFromOdoo(event, registration, overrides = {}) {
     tipoEvento: overrides.tipoEvento ?? 'seminario',
     pie,
     insignia: overrides.insignia,                 // undefined => insignias/default.png
+    fondo: overrides.fondo,                       // undefined => assets/fondo.png
     folio: overrides.folio ?? `IDC-${event.id}-${registration.id}`,
   };
 }

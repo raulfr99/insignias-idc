@@ -3,6 +3,7 @@
 //   - sendBatch(ctx, attendees, { onProgress }): corre con concurrencia 2.
 //   - resendAttendee / regenerateAttendee: operaciones individuales.
 // Idempotente: si ya hay Badge "sent" para el (eventId, registrationId) se omite.
+import crypto from 'crypto';
 import { GetCommand, PutCommand, UpdateCommand, QueryCommand, DeleteCommand } from '@aws-sdk/lib-dynamodb';
 import { ddb } from '../db/client.js';
 import { T } from '../db/tables.js';
@@ -13,13 +14,23 @@ import { renderCorreoConstancia } from '../mail/renderMail.js';
 import { getTransport, getFrom, isTestMode, wrapForTestMode, testRecipients, isSesSandboxError } from '../mail/transport.js';
 import { postNote } from '../odoo.js';
 import { createToken } from '../auth/tokens.js';
+import { registerClaimToken } from '../auth/claims.js';
 
 function badgeSk(eventId, registrationId) {
   return `EVENT#${eventId}#REG#${registrationId}`;
 }
 
+// Folios opacos: imposible de adivinar, no filtra eventId ni registrationId.
+// 12 hex = 2^48 combinaciones, prácticamente cero colisión.
+function newFolio() {
+  return 'IDC-' + crypto.randomBytes(6).toString('hex').toUpperCase();
+}
+
+// Compat: algunos lugares aún llaman folioFor(). Para badges NUEVOS siempre
+// generamos random; esta función solo se usa como fallback cuando el render
+// falla antes de decidir el folio (muy raro).
 function folioFor(eventId, registrationId) {
-  return `IDC-${eventId}-${registrationId}`;
+  return newFolio();
 }
 
 export async function findBadgeByEventAndReg(eventId, registrationId) {
@@ -54,18 +65,23 @@ async function ensureUser(email, nombre) {
   return user;
 }
 
-async function authLinkFor(user) {
+// Link del correo apunta al flujo de "reclamar esta insignia". Si el badge
+// ya fue reclamado (por un reenvío posterior), apunta al login para que el
+// dueño original la vea en su perfil. Devuelve { url, isActivation, hash }.
+async function claimLinkFor({ eventId, folio, claimedBy }) {
   const base = (process.env.APP_URL || '').replace(/\/+$/, '');
-  if (user?.passwordHash) {
+  if (claimedBy) {
     return {
-      url: `${base}/login?email=${encodeURIComponent(user.email)}`,
+      url: `${base}/login?email=${encodeURIComponent(claimedBy)}&next=${encodeURIComponent('/mis-insignias/' + folio)}`,
       isActivation: false,
+      hash: null,
     };
   }
-  const token = await createToken({ type: 'activation', email: user.email });
+  const { raw, hash } = await registerClaimToken({ eventId, folio });
   return {
-    url: `${base}/activar?token=${token}`,
+    url: `${base}/claim?t=${raw}`,
     isActivation: true,
+    hash,
   };
 }
 
@@ -113,10 +129,9 @@ export async function markTemplateSent(eventId, { isTest }) {
   }));
 }
 
-// Genera PDF+PNG para un asistente (usando datos efectivos ya incorporados en `data`).
-// Devuelve { pdfKey, pngKey, pdfBuffer, pngBuffer, folio }.
-async function renderAndStore(eventId, registrationId, data) {
-  const folio = folioFor(eventId, registrationId);
+// Genera PDF+PNG para un asistente. El `folio` ya viene decidido afuera (reusa
+// el existente si el badge ya se emitió una vez, o random nuevo si es la primera).
+async function renderAndStore(eventId, folio, data) {
   const payload = { ...data, folio };
   const [pdfBuffer, pngBuffer] = await Promise.all([
     generateConstanciaPdf(payload),
@@ -153,20 +168,25 @@ export async function sendOneAttendee(ctx, attendee) {
 
   const data = constanciaFromOdoo(ctx.event, { id: attendee.id, name: attendee.effectiveName, email: attendee.effectiveEmail }, {
     insignia: ctx.insigniaSource,
+    fondo: ctx.fondoSource,
     tipoEvento: ctx.template.tipoEvento,
     formato: ctx.template.formato,
     ...(ctx.template.overrides || {}),
   });
 
-  let pdfKey, pngKey, pdfBuffer, pngBuffer, folio;
+  // Decidimos el folio ANTES de intentar render: si ya existía uno para este
+  // (eventId, registrationId), lo reusamos. Si no, random nuevo opaco.
+  const folio = existing?.folio || newFolio();
+
+  let pdfKey, pngKey, pdfBuffer, pngBuffer;
   try {
-    ({ pdfKey, pngKey, pdfBuffer, pngBuffer, folio } = await renderAndStore(ctx.eventId, attendee.id, data));
+    ({ pdfKey, pngKey, pdfBuffer, pngBuffer } = await renderAndStore(ctx.eventId, folio, data));
   } catch (err) {
     console.error(`[send] render falló ${attendee.id}:`, err.message);
     const now = new Date().toISOString();
     const badge = {
       email: emailLower, sk,
-      folio: folioFor(ctx.eventId, attendee.id),
+      folio,
       eventId: String(ctx.eventId), registrationId: String(attendee.id),
       nombre: attendee.effectiveName, evento: ctx.event.name,
       tipoEvento: ctx.template.tipoEvento, fecha: ctx.event.date_begin,
@@ -178,11 +198,21 @@ export async function sendOneAttendee(ctx, attendee) {
     return { status: 'failed', attendeeId: attendee.id, error: err.message };
   }
 
-  const user = await ensureUser(emailLower, attendee.effectiveName);
-  const link = await authLinkFor(user);
+  // El badge no lleva al Users del correo de Odoo: el dueño real se registra
+  // vía /claim. Dejamos un Users shell para compatibilidad con el flujo viejo,
+  // pero sin pass hash y sin asociarlo al claim.
+  await ensureUser(emailLower, attendee.effectiveName);
 
   const urlPublica = `${(process.env.APP_URL || '').replace(/\/+$/, '')}/v/${folio}`;
   const pngUrl = await storage.getUrl(pngKey);
+
+  // Si existe un badge previo y YA FUE RECLAMADO, el link va al login.
+  // Si no, generamos un claim token nuevo (invalida el anterior si existía).
+  const link = await claimLinkFor({
+    eventId: ctx.eventId,
+    folio,
+    claimedBy: existing?.claimedBy || null,
+  });
 
   const now = new Date().toISOString();
   const baseBadge = {
@@ -194,6 +224,10 @@ export async function sendOneAttendee(ctx, attendee) {
     pdfKey, pngKey,
     status: 'generated', isTest: !!ctx.isTest,
     createdAt: existing?.createdAt || now,
+    // Preservamos reclamos previos. Si no, guardamos el hash del token nuevo.
+    ...(existing?.claimedBy
+      ? { claimedBy: existing.claimedBy, claimedAt: existing.claimedAt }
+      : { claimTokenHash: link.hash }),
   };
   await putBadge(baseBadge);
 
@@ -267,8 +301,18 @@ export async function resendAttendee(ctx, attendee) {
     storage.get(existing.pngKey).then((r) => r.body),
   ]);
   const emailLower = attendee.effectiveEmail.toLowerCase();
-  const user = await ensureUser(emailLower, attendee.effectiveName);
-  const link = await authLinkFor(user);
+  await ensureUser(emailLower, attendee.effectiveName);
+  const link = await claimLinkFor({
+    eventId: ctx.eventId,
+    folio: existing.folio,
+    claimedBy: existing.claimedBy || null,
+  });
+  // Si generamos un token nuevo (badge no reclamado), persistimos el hash.
+  if (link.hash) {
+    try {
+      await updateBadge(emailLower, existing.sk, { claimTokenHash: link.hash });
+    } catch (e) { console.warn('[resend] no se pudo persistir claim hash:', e.message); }
+  }
   const urlPublica = `${(process.env.APP_URL || '').replace(/\/+$/, '')}/v/${existing.folio}`;
   const pngUrl = await storage.getUrl(existing.pngKey);
 
@@ -313,11 +357,15 @@ export async function regenerateAttendee(ctx, attendee) {
 
   const data = constanciaFromOdoo(ctx.event, { id: attendee.id, name: attendee.effectiveName, email: attendee.effectiveEmail }, {
     insignia: ctx.insigniaSource,
+    fondo: ctx.fondoSource,
     tipoEvento: ctx.template.tipoEvento,
     formato: ctx.template.formato,
     ...(ctx.template.overrides || {}),
   });
-  const { pdfKey, pngKey, pdfBuffer, pngBuffer, folio } = await renderAndStore(ctx.eventId, attendee.id, data);
+  // Regenerar mantiene el MISMO folio (así los links y shares siguen válidos).
+  // Si no hay badge previo, se asigna uno nuevo.
+  const folio = existing?.folio || newFolio();
+  const { pdfKey, pngKey, pdfBuffer, pngBuffer } = await renderAndStore(ctx.eventId, folio, data);
   const now = new Date().toISOString();
   await putBadge({
     email: emailLower, sk, folio,

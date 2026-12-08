@@ -7,6 +7,7 @@ import { getUser, upsertUser } from '../auth/passwords.js';
 import { storage } from '../storage/index.js';
 import { buildShareLinks } from '../share/links.js';
 import { isTestMode } from '../mail/transport.js';
+import { listClaimsByOwner, getBadgeByFolio, getClaimByFolio, recordClaim } from '../auth/claims.js';
 
 const router = Router();
 
@@ -42,32 +43,114 @@ function badgeToView(b) {
 }
 
 // GET /api/me/badges
+// Devuelve dos bloques en un solo array, con bandera `pending`:
+//   - claimed: BadgeClaims del usuario (ya son suyas).
+//   - pending: badges emitidos a su correo pero sin reclamar por nadie.
+// Esto resuelve el caso típico: el usuario tiene constancia en su buzón y
+// no activó el link `/claim?t=...` — igual la ve, con botón "Reclamar".
 router.get('/me/badges', requireAuth, async (req, res, next) => {
   try {
+    const email = req.user.email.toLowerCase();
+
+    // 1) Ya reclamadas por mí
+    const myClaims = await listClaimsByOwner(email);
+    const claimed = [];
+    for (const c of myClaims) {
+      const b = await getBadgeByFolio(c.folio);
+      if (!b) continue;
+      if (!isTestMode() && b.isTest) continue;
+      claimed.push({ ...b, claimedAt: c.claimedAt });
+    }
+
+    // 2) Pendientes: emitidas a mi correo, status=sent, sin ningún BadgeClaim.
     const r = await ddb.send(new QueryCommand({
       TableName: T.Badges.name,
       KeyConditionExpression: 'email = :e',
-      ExpressionAttributeValues: { ':e': req.user.email.toLowerCase() },
+      ExpressionAttributeValues: { ':e': email },
     }));
-    const items = (r.Items || []).filter((b) => (isTestMode() ? true : !b.isTest));
-    items.sort((a, b) => (b.sentAt || b.createdAt || '').localeCompare(a.sentAt || a.createdAt || ''));
-    res.json(items.map(badgeToView));
+    const byEmail = r.Items || [];
+    const alreadyClaimedFolios = new Set(claimed.map((b) => b.folio));
+
+    const pending = [];
+    for (const b of byEmail) {
+      if (alreadyClaimedFolios.has(b.folio)) continue;
+      if (b.status !== 'sent') continue;
+      if (!isTestMode() && b.isTest) continue;
+      // ¿Hay algún claim para este folio (de otro user)?
+      const otherClaim = await getClaimByFolio(b.folio);
+      if (otherClaim) continue; // atrapado por otro — admin lo libera
+      pending.push(b);
+    }
+
+    claimed.sort((a, b) => (b.sentAt || b.claimedAt || b.createdAt || '')
+      .localeCompare(a.sentAt || a.claimedAt || a.createdAt || ''));
+    pending.sort((a, b) => (b.sentAt || b.createdAt || '')
+      .localeCompare(a.sentAt || a.createdAt || ''));
+
+    const out = [
+      ...claimed.map((b) => ({ ...badgeToView(b), pending: false })),
+      ...pending.map((b) => ({ ...badgeToView(b), pending: true })),
+    ];
+    res.json(out);
+  } catch (err) { next(err); }
+});
+
+// POST /api/me/badges/claim  { folio }
+// Permite al usuario reclamar una constancia emitida a su correo (sin pasar
+// por el link `/claim?t=...` del email). Requisitos:
+//   - badge.email === req.user.email
+//   - no existe BadgeClaim previo para ese folio (ni mío ni de otros)
+router.post('/me/badges/claim', requireAuth, async (req, res, next) => {
+  try {
+    const folio = String(req.body?.folio || '').trim();
+    if (!folio) return res.status(400).json({ error: 'Falta folio.' });
+    const email = req.user.email.toLowerCase();
+
+    const badge = await getBadgeByFolio(folio);
+    if (!badge) return res.status(404).json({ error: 'Constancia no encontrada.' });
+    if ((badge.email || '').toLowerCase() !== email) {
+      return res.status(403).json({ error: 'Esta constancia no fue emitida a tu correo.' });
+    }
+
+    const existing = await getClaimByFolio(folio);
+    if (existing) {
+      if (existing.ownerEmail?.toLowerCase() === email) {
+        return res.json({ ok: true, info: 'Ya estaba en tu cuenta.' });
+      }
+      return res.status(409).json({
+        error: 'Esta constancia ya fue reclamada por otra cuenta. Si es un error, contacta a soporte.',
+      });
+    }
+
+    await recordClaim({
+      ownerEmail: email,
+      folio,
+      eventId: badge.eventId,
+      source: 'self-claim',
+    });
+    res.json({ ok: true, folio });
   } catch (err) { next(err); }
 });
 
 // GET /api/me/badges/:folio
+// Autoriza si:
+//   - existe un BadgeClaim para (user, folio), O
+//   - el badge fue emitido al correo del user y aún no lo ha reclamado nadie.
+// El segundo caso evita que el usuario no pueda entrar al detalle para reclamar.
 router.get('/me/badges/:folio', requireAuth, async (req, res, next) => {
   try {
-    const r = await ddb.send(new QueryCommand({
-      TableName: T.Badges.name,
-      IndexName: 'byFolio',
-      KeyConditionExpression: 'folio = :f',
-      ExpressionAttributeValues: { ':f': req.params.folio },
-      Limit: 1,
-    }));
-    const b = r.Items?.[0];
-    if (!b || b.email !== req.user.email.toLowerCase()) return res.status(404).json({ error: 'No encontrado' });
-    res.json(badgeToView(b));
+    const email = req.user.email.toLowerCase();
+    const b = await getBadgeByFolio(req.params.folio);
+    if (!b) return res.status(404).json({ error: 'No encontrado' });
+
+    const claim = await getClaimByFolio(b.folio);
+    const isMyClaim = claim?.ownerEmail?.toLowerCase() === email;
+    const isMyPending = !claim && (b.email || '').toLowerCase() === email;
+
+    if (!isMyClaim && !isMyPending) {
+      return res.status(404).json({ error: 'No encontrado' });
+    }
+    res.json({ ...badgeToView(b), pending: !isMyClaim });
   } catch (err) { next(err); }
 });
 

@@ -27,6 +27,22 @@ function hasReplacement(v) {
 
 const TIPOS_EVENTO = ['seminario', 'curso', 'taller', 'diplomado', 'conferencia'];
 const STATUS = ['draft', 'ready', 'sent'];
+const DESCRIPCION_MAX = 20000;
+
+// Sanitiza HTML del admin: solo removemos scripts, estilos y atributos on*/javascript:.
+// El admin es un usuario interno de confianza, pero defendemos contra pegado accidental.
+function sanitizeDescripcion(raw) {
+  if (!raw) return '';
+  let s = String(raw).slice(0, DESCRIPCION_MAX);
+  s = s.replace(/<script[\s\S]*?<\/script>/gi, '');
+  s = s.replace(/<style[\s\S]*?<\/style>/gi, '');
+  s = s.replace(/<iframe[\s\S]*?<\/iframe>/gi, '');
+  s = s.replace(/\son\w+\s*=\s*"[^"]*"/gi, '');
+  s = s.replace(/\son\w+\s*=\s*'[^']*'/gi, '');
+  s = s.replace(/\son\w+\s*=\s*[^\s>]+/gi, '');
+  s = s.replace(/javascript\s*:/gi, '');
+  return s.trim();
+}
 
 const EVENT_FIELDS = [
   'id', 'name', 'date_begin', 'date_end', 'date_tz',
@@ -43,6 +59,45 @@ async function getTemplate(eventId) {
 
 async function putTemplate(tpl) {
   await ddb.send(new PutCommand({ TableName: T.EventTemplates.name, Item: tpl }));
+}
+
+// Valida el fondo de la constancia (marco dorado etc.) y lo normaliza al tamaño
+// de impresión (1441x1296, mismo canvas que el .hbs). Acepta PNG o JPG.
+async function validateAndNormalizeFondo(file) {
+  if (!file) return null;
+  if (file.size > 8 * 1024 * 1024) {
+    throw badRequest('El fondo pesa más de 8 MB. Pide a diseño que lo exporte más ligero.');
+  }
+  if (!['image/png', 'image/jpeg'].includes(file.mimetype)) {
+    throw badRequest('El fondo debe ser PNG o JPG. Recibimos "' + file.mimetype + '".');
+  }
+  let meta;
+  try { meta = await sharp(file.buffer).metadata(); }
+  catch (_) { throw badRequest('No pudimos leer el fondo. Verifica que el archivo no esté dañado.'); }
+
+  if (!meta.width || !meta.height) {
+    throw badRequest('No pudimos obtener las dimensiones del fondo.');
+  }
+  if (meta.width < 1200) {
+    throw badRequest(`El fondo es muy chico (${meta.width}x${meta.height}). Mínimo 1200 de ancho, ideal 1441x1296.`);
+  }
+  // Aspect ratio objetivo = 1441/1296 ≈ 1.1119. Toleramos ±10%.
+  const target = 1441 / 1296;
+  const ratio = meta.width / meta.height;
+  const diff = Math.abs(ratio - target) / target;
+  if (diff > 0.10) {
+    throw badRequest(
+      `El fondo debe tener proporción ~1441x1296 (±10%). Recibimos ${meta.width}x${meta.height}. `
+      + 'Pide a diseño que lo recorte en esa proporción.',
+    );
+  }
+
+  // Normaliza a 1441x1296 JPEG calidad 90.
+  const normalized = await sharp(file.buffer)
+    .resize(1441, 1296, { fit: 'cover', position: 'center' })
+    .jpeg({ quality: 90, mozjpeg: true })
+    .toBuffer();
+  return normalized;
 }
 
 // Valida la insignia en el server antes de guardarla.
@@ -109,11 +164,14 @@ router.get('/events/:id/template', requireAdmin, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// PUT /api/events/:id/template  (multipart; insignia opcional)
+// PUT /api/events/:id/template  (multipart; insignia y fondo opcionales)
 router.put(
   '/events/:id/template',
   requireAdmin,
-  upload.single('insignia'),
+  upload.fields([
+    { name: 'insignia', maxCount: 1 },
+    { name: 'fondo', maxCount: 1 },
+  ]),
   async (req, res, next) => {
     try {
       const eventId = String(req.params.id);
@@ -144,31 +202,60 @@ router.put(
         }
       }
 
-      let insigniaKey = existing?.insigniaKey || null;
+      // Descripción pública editable. El admin puede escribir HTML limitado que se
+      // mostrará en la vista pública del evento. Si viene vacío, se borra el
+      // override y se usa la descripción de Odoo como fallback.
+      let descripcion = existing?.descripcion ?? null;
+      if (Object.prototype.hasOwnProperty.call(req.body, 'descripcion')) {
+        const d = sanitizeDescripcion(req.body.descripcion);
+        descripcion = d || null;
+      }
 
-      if (req.file) {
-        if (existing?.status === 'sent') {
-          return res.status(409).json({
-            error: 'Esta plantilla ya fue enviada. No se puede cambiar la insignia en Fase 1; se hará con "regenerar" en Fase 2.',
-          });
-        }
-        const normalized = await validateAndNormalizeInsignia(req.file);
+      let insigniaKey = existing?.insigniaKey || null;
+      let fondoKey = existing?.fondoKey || null;
+
+      const insigniaFile = req.files?.insignia?.[0];
+      const fondoFile = req.files?.fondo?.[0];
+
+      if ((insigniaFile || fondoFile) && existing?.status === 'sent') {
+        return res.status(409).json({
+          error: 'Esta plantilla ya fue enviada. No se puede cambiar insignia ni fondo; usa "regenerar" para reenviar.',
+        });
+      }
+
+      if (insigniaFile) {
+        const normalized = await validateAndNormalizeInsignia(insigniaFile);
         const key = `templates/${eventId}/insignia.png`;
         await storage.put(key, normalized, { contentType: 'image/png' });
         insigniaKey = key;
+      }
+
+      if (fondoFile) {
+        const normalized = await validateAndNormalizeFondo(fondoFile);
+        const key = `templates/${eventId}/fondo.jpg`;
+        await storage.put(key, normalized, { contentType: 'image/jpeg' });
+        fondoKey = key;
+      }
+
+      // "borrar fondo" explícito: body.resetFondo = 'true' vuelve al default del asset.
+      if (String(req.body.resetFondo || '').toLowerCase() === 'true' && fondoKey) {
+        try { await storage.delete(fondoKey); } catch (_) { /* ok */ }
+        fondoKey = null;
       }
 
       const now = new Date().toISOString();
       const tpl = {
         eventId,
         insigniaKey,
+        fondoKey,
         tipoEvento,
         formato,
         overrides,
+        descripcion,
         status: existing?.status || (insigniaKey ? 'ready' : 'draft'),
         createdAt: existing?.createdAt || now,
         updatedAt: now,
-        updatedBy: req.admin?.email || 'unknown',
+        updatedBy: req.user?.email || 'unknown',
       };
       await putTemplate(tpl);
       res.json(tpl);
@@ -200,17 +287,26 @@ router.post('/events/:id/template/copy-from/:otherId', requireAdmin, async (req,
       await storage.put(insigniaKey, body, { contentType: 'image/png' });
     }
 
+    let fondoKey = src.fondoKey || null;
+    if (src.fondoKey) {
+      const { body, contentType } = await storage.get(src.fondoKey);
+      fondoKey = `templates/${target}/fondo.jpg`;
+      await storage.put(fondoKey, body, { contentType: contentType || 'image/jpeg' });
+    }
+
     const now = new Date().toISOString();
     const tpl = {
       eventId: target,
       insigniaKey,
+      fondoKey,
       tipoEvento: src.tipoEvento,
       formato: src.formato,
       overrides: { ...(src.overrides || {}) },
+      descripcion: null, // no copiamos descripción: cada evento tiene su texto
       status: 'ready',
       createdAt: existing?.createdAt || now,
       updatedAt: now,
-      updatedBy: req.admin?.email || 'unknown',
+      updatedBy: req.user?.email || 'unknown',
       copiedFrom: source,
     };
     await putTemplate(tpl);
@@ -251,6 +347,7 @@ router.get('/events/:id/template/preview.png', requireAdmin, async (req, res, ne
       tipoEvento: tpl.tipoEvento,
       formato: tpl.formato,
       insignia: tpl.insigniaKey ? `storage:${tpl.insigniaKey}` : undefined,
+      fondo: tpl.fondoKey ? `storage:${tpl.fondoKey}` : undefined,
     };
     const data = constanciaFromOdoo(event, registration, overrides);
     const png = await generateConstanciaPng(data, 1);
@@ -272,6 +369,9 @@ router.delete('/events/:id/template', requireAdmin, async (req, res, next) => {
     if (tpl.insigniaKey) {
       try { await storage.delete(tpl.insigniaKey); } catch (_) { /* ok */ }
     }
+    if (tpl.fondoKey) {
+      try { await storage.delete(tpl.fondoKey); } catch (_) { /* ok */ }
+    }
     await ddb.send(new DeleteCommand({ TableName: T.EventTemplates.name, Key: { eventId } }));
     res.json({ ok: true });
   } catch (err) { next(err); }
@@ -291,7 +391,7 @@ router.get('/templates', async (req, res, next) => {
         RequestItems: {
           [T.EventTemplates.name]: {
             Keys: chunk.map((eventId) => ({ eventId })),
-            ProjectionExpression: 'eventId, #s, insigniaKey, tipoEvento, updatedAt',
+            ProjectionExpression: 'eventId, #s, insigniaKey, fondoKey, tipoEvento, updatedAt, descripcion',
             ExpressionAttributeNames: { '#s': 'status' },
           },
         },

@@ -18,6 +18,7 @@ import AttendeeNameCell from '../components/AttendeeNameCell.jsx';
 import SendModal from '../components/SendModal.jsx';
 import { templateStatusLabel, badgeStateLabel } from '../utils/labels.js';
 import { SkeletonLine } from '../components/Skeleton.jsx';
+import { useUI } from '../components/UIProvider.jsx';
 
 const STATE_LABEL = {
   draft: ['Borrador', 'state-draft'],
@@ -33,6 +34,7 @@ function initials(name) {
 
 export default function EventDetail() {
   const { id } = useParams();
+  const { toast } = useUI();
 
   const [event, setEvent] = useState(null);
   const [attendees, setAttendees] = useState([]);
@@ -89,7 +91,7 @@ export default function EventDetail() {
       await fn();
       await reloadBadges();
     } catch (e) {
-      alert(e?.response?.data?.error || e.message);
+      toast(e?.response?.data?.error || e.message, { type: 'error' });
     } finally {
       setRowBusy((s) => ({ ...s, [attendeeId]: false }));
     }
