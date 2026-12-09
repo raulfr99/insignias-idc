@@ -6,8 +6,17 @@ import { dirname, extname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
 import Handlebars from 'handlebars';
-import puppeteer from 'puppeteer';
 import { storage } from '../storage/index.js';
+
+// En Lambda usamos puppeteer-core + @sparticuz/chromium (layer o bundled).
+// En dev local usamos el puppeteer completo (trae su propio Chrome).
+const IS_LAMBDA = !!process.env.AWS_LAMBDA_FUNCTION_NAME;
+const puppeteer = IS_LAMBDA
+  ? (await import('puppeteer-core')).default
+  : (await import('puppeteer')).default;
+const chromium = IS_LAMBDA
+  ? (await import('@sparticuz/chromium')).default
+  : null;
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -96,13 +105,23 @@ export async function renderConstanciaHtml(data) {
 }
 
 // Un solo navegador reutilizado: generar 300 constancias no abre 300 Chromes.
+// En Lambda el browser se reutiliza entre invocaciones del mismo "warm" container.
 let browserPromise;
-function getBrowser() {
+async function getBrowser() {
   if (!browserPromise) {
-    browserPromise = puppeteer.launch({
-      headless: true,
-      args: ['--no-sandbox', '--disable-setuid-sandbox', '--font-render-hinting=none'],
-    });
+    if (IS_LAMBDA) {
+      browserPromise = puppeteer.launch({
+        args: [...chromium.args, '--font-render-hinting=none'],
+        defaultViewport: chromium.defaultViewport,
+        executablePath: await chromium.executablePath(),
+        headless: chromium.headless,
+      });
+    } else {
+      browserPromise = puppeteer.launch({
+        headless: true,
+        args: ['--no-sandbox', '--disable-setuid-sandbox', '--font-render-hinting=none'],
+      });
+    }
   }
   return browserPromise;
 }

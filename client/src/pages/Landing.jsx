@@ -28,22 +28,18 @@ export default function Landing() {
   const { user } = useAuth();
   const ctaHref = user ? '/mis-insignias' : '/explora';
 
-  const [events, setEvents] = useState([]);
+  const [events, setEvents] = useState(null); // null = loading, [] = sin próximos
   useEffect(() => {
     let alive = true;
     fetchPublicEvents()
       .then((list) => {
         if (!alive) return;
-        // Solo próximos y en curso, ordenados por fecha.
-        const now = new Date();
-        const filtered = list.filter((e) => {
-          const s = eventStatus(e.date_begin, e.date_end);
-          return s === 'upcoming' || s === 'live';
-        });
+        // Solo eventos próximos (ni "en curso" ni "terminados")
+        const filtered = list.filter((e) => eventStatus(e.date_begin, e.date_end) === 'upcoming');
         filtered.sort((a, b) => (a.date_begin || '').localeCompare(b.date_begin || ''));
         setEvents(filtered);
       })
-      .catch(() => { /* carrusel se oculta si falla */ });
+      .catch(() => { if (alive) setEvents([]); });
     return () => { alive = false; };
   }, []);
 
@@ -75,9 +71,25 @@ export default function Landing() {
       </section>
 
       {/* ============== CARRUSEL DE EVENTOS PRÓXIMOS ============== */}
-      {events.length > 0 && (
+      {events !== null && (
         <section className="page" style={{ paddingTop: 24, paddingBottom: 24 }}>
-          <EventsCarousel events={events} />
+          {events.length > 0 ? (
+            <EventsCarousel events={events} />
+          ) : (
+            <div>
+              <h2 className="section-title">Próximos eventos</h2>
+              <p className="section-lead">
+                No hay eventos próximos por el momento. Vuelve pronto para conocer los seminarios
+                y talleres que tenemos programados.
+              </p>
+              <div className="empty" style={{ marginTop: 12 }}>
+                Mientras tanto, puedes explorar nuestros{' '}
+                <Link to="/explora" style={{ color: 'var(--idc-red)', fontWeight: 600 }}>
+                  eventos recientes
+                </Link>.
+              </div>
+            </div>
+          )}
         </section>
       )}
 
