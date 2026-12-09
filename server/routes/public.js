@@ -88,7 +88,7 @@ router.get('/public/events', async (req, res, next) => {
         : null,
     })));
   } catch (err) {
-    console.error('[GET /public/events]', err.message);
+    console.error('[GET /public/events]', err.name, err.message, err.stack);
     res.status(500).json({ error: err.message });
   }
 });

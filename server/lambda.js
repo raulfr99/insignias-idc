@@ -1,10 +1,23 @@
-// Handler para AWS Lambda (Fase 5). Aún no se despliega, pero la app ya está lista.
-// Las variables de entorno se inyectan por la configuración de la función.
+// Handler para AWS Lambda. En el primer invoke (cold start) cargamos los
+// secretos desde Secrets Manager y creamos la app. Los invokes warm reusan todo.
 import serverless from 'serverless-http';
-import { createApp } from './app.js';
+import { loadSecretsIfNeeded } from './secrets.js';
 
-const app = createApp();
+let serverlessHandler;
 
-export const handler = serverless(app, {
-  binary: ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'application/octet-stream'],
-});
+async function init() {
+  if (!serverlessHandler) {
+    await loadSecretsIfNeeded();
+    const { createApp } = await import('./app.js');
+    const app = createApp();
+    serverlessHandler = serverless(app, {
+      binary: ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'application/octet-stream'],
+    });
+  }
+  return serverlessHandler;
+}
+
+export const handler = async (event, context) => {
+  const h = await init();
+  return h(event, context);
+};
