@@ -14,6 +14,7 @@ import Claim from './pages/Claim.jsx';
 import Reclamar from './pages/Reclamar.jsx';
 import Explora from './pages/Explora.jsx';
 import EventoPublico from './pages/EventoPublico.jsx';
+import VerPublico from './pages/VerPublico.jsx';
 import { AuthProvider, RequireAuth, RequireAdmin } from './auth/AuthContext.jsx';
 
 export default function App() {
@@ -30,6 +31,7 @@ export default function App() {
         <Route path="/reclamar" element={<Reclamar />} />
         <Route path="/explora" element={<Explora />} />
         <Route path="/explora/:id" element={<EventoPublico />} />
+        <Route path="/v/:folio" element={<VerPublico />} />
 
         <Route path="/mis-insignias" element={<RequireAuth><MyBadges /></RequireAuth>} />
         <Route path="/mis-insignias/:folio" element={<RequireAuth><BadgeDetail /></RequireAuth>} />

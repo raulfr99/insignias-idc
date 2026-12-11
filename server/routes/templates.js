@@ -13,9 +13,13 @@ import { listOverrides } from './attendees.js';
 import { applyOverride } from '../app.js';
 
 const router = Router();
+// Nota sobre límites: AWS Lambda Function URL acepta hasta 6 MB por request.
+// Dejamos multer casi al tope (5.5 MB) para dar margen a los otros campos
+// del multipart. Las validaciones por tipo abajo dan mensajes más claros al admin.
+// Si el deploy migra a API Gateway + S3 presigned, estos caps pueden subir.
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 6 * 1024 * 1024 },
+  limits: { fileSize: 5.5 * 1024 * 1024 },
   // Garantiza que los campos de texto del multipart se decodifiquen como UTF-8
   // (evita que acentos se guarden como U+FFFD en Windows / curl).
   defParamCharset: 'utf8',
@@ -61,12 +65,50 @@ async function putTemplate(tpl) {
   await ddb.send(new PutCommand({ TableName: T.EventTemplates.name, Item: tpl }));
 }
 
+// Valida la imagen de carrusel del landing (banner alusivo al evento).
+// El carrusel es ancho (width 100% × min-height 540px → ~2.4:1 en desktop).
+// Usamos 2400x1000 (2.4:1) para cubrir sin recortar en la mayoría de pantallas.
+// PNG o JPG, max 5 MB. Normaliza a 2400x1000 JPEG.
+async function validateAndNormalizeCarousel(file) {
+  if (!file) return null;
+  if (file.size > 5 * 1024 * 1024) {
+    throw badRequest('La imagen de carrusel pesa más de 5 MB. Expórtala comprimida (JPG quality 85 suele bajar a 300-800 KB).');
+  }
+  if (!['image/png', 'image/jpeg'].includes(file.mimetype)) {
+    throw badRequest('La imagen de carrusel debe ser PNG o JPG. Recibimos "' + file.mimetype + '".');
+  }
+  let meta;
+  try { meta = await sharp(file.buffer).metadata(); }
+  catch (_) { throw badRequest('No pudimos leer la imagen. Verifica que no esté dañada.'); }
+
+  if (!meta.width || !meta.height) {
+    throw badRequest('No pudimos obtener las dimensiones de la imagen.');
+  }
+  if (meta.width < 1800 || meta.height < 750) {
+    throw badRequest(`La imagen es muy chica (${meta.width}x${meta.height}). Mínimo 1800x750, ideal 2400x1000.`);
+  }
+  const target = 2.4; // 2400 / 1000
+  const ratio = meta.width / meta.height;
+  const diff = Math.abs(ratio - target) / target;
+  if (diff > 0.12) {
+    throw badRequest(
+      `La imagen de carrusel debe ser proporción 2.4:1 (±12%). Recibimos ${meta.width}x${meta.height}. `
+      + 'Pide a diseño que la recorte a 2400x1000.',
+    );
+  }
+
+  return await sharp(file.buffer)
+    .resize(2400, 1000, { fit: 'cover', position: 'center' })
+    .jpeg({ quality: 85, mozjpeg: true })
+    .toBuffer();
+}
+
 // Valida el fondo de la constancia (marco dorado etc.) y lo normaliza al tamaño
 // de impresión (1441x1296, mismo canvas que el .hbs). Acepta PNG o JPG.
 async function validateAndNormalizeFondo(file) {
   if (!file) return null;
-  if (file.size > 8 * 1024 * 1024) {
-    throw badRequest('El fondo pesa más de 8 MB. Pide a diseño que lo exporte más ligero.');
+  if (file.size > 5 * 1024 * 1024) {
+    throw badRequest('El fondo pesa más de 5 MB. Expórtalo como JPG quality 85 o PNG optimizado.');
   }
   if (!['image/png', 'image/jpeg'].includes(file.mimetype)) {
     throw badRequest('El fondo debe ser PNG o JPG. Recibimos "' + file.mimetype + '".');
@@ -105,7 +147,7 @@ async function validateAndNormalizeFondo(file) {
 async function validateAndNormalizeInsignia(file) {
   if (!file) throw badRequest('Falta el archivo de insignia (campo "insignia").');
   if (file.size > 5 * 1024 * 1024) {
-    throw badRequest('La insignia pesa más de 5 MB. Pide a diseño que la exporte más ligera.');
+    throw badRequest('La insignia pesa más de 5 MB. Expórtala como PNG optimizado (tinypng.com la baja a ~200-500 KB).');
   }
   if (file.mimetype !== 'image/png') {
     throw badRequest('La insignia debe ser PNG. Recibimos "' + file.mimetype + '". Pide un PNG con fondo transparente.');
@@ -171,6 +213,7 @@ router.put(
   upload.fields([
     { name: 'insignia', maxCount: 1 },
     { name: 'fondo', maxCount: 1 },
+    { name: 'carousel', maxCount: 1 },
   ]),
   async (req, res, next) => {
     try {
@@ -213,9 +256,11 @@ router.put(
 
       let insigniaKey = existing?.insigniaKey || null;
       let fondoKey = existing?.fondoKey || null;
+      let carouselKey = existing?.carouselKey || null;
 
       const insigniaFile = req.files?.insignia?.[0];
       const fondoFile = req.files?.fondo?.[0];
+      const carouselFile = req.files?.carousel?.[0];
 
       if ((insigniaFile || fondoFile) && existing?.status === 'sent') {
         return res.status(409).json({
@@ -237,10 +282,21 @@ router.put(
         fondoKey = key;
       }
 
+      if (carouselFile) {
+        const normalized = await validateAndNormalizeCarousel(carouselFile);
+        const key = `templates/${eventId}/carousel.jpg`;
+        await storage.put(key, normalized, { contentType: 'image/jpeg' });
+        carouselKey = key;
+      }
+
       // "borrar fondo" explícito: body.resetFondo = 'true' vuelve al default del asset.
       if (String(req.body.resetFondo || '').toLowerCase() === 'true' && fondoKey) {
         try { await storage.delete(fondoKey); } catch (_) { /* ok */ }
         fondoKey = null;
+      }
+      if (String(req.body.resetCarousel || '').toLowerCase() === 'true' && carouselKey) {
+        try { await storage.delete(carouselKey); } catch (_) { /* ok */ }
+        carouselKey = null;
       }
 
       const now = new Date().toISOString();
@@ -248,6 +304,7 @@ router.put(
         eventId,
         insigniaKey,
         fondoKey,
+        carouselKey,
         tipoEvento,
         formato,
         overrides,
@@ -372,6 +429,9 @@ router.delete('/events/:id/template', requireAdmin, async (req, res, next) => {
     if (tpl.fondoKey) {
       try { await storage.delete(tpl.fondoKey); } catch (_) { /* ok */ }
     }
+    if (tpl.carouselKey) {
+      try { await storage.delete(tpl.carouselKey); } catch (_) { /* ok */ }
+    }
     await ddb.send(new DeleteCommand({ TableName: T.EventTemplates.name, Key: { eventId } }));
     res.json({ ok: true });
   } catch (err) { next(err); }
@@ -391,7 +451,7 @@ router.get('/templates', async (req, res, next) => {
         RequestItems: {
           [T.EventTemplates.name]: {
             Keys: chunk.map((eventId) => ({ eventId })),
-            ProjectionExpression: 'eventId, #s, insigniaKey, fondoKey, tipoEvento, updatedAt, descripcion',
+            ProjectionExpression: 'eventId, #s, insigniaKey, fondoKey, carouselKey, tipoEvento, updatedAt, descripcion',
             ExpressionAttributeNames: { '#s': 'status' },
           },
         },

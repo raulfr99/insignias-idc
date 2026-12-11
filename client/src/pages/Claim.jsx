@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Award, CheckCircle2, AlertCircle, User } from 'lucide-react';
 import { checkClaimToken, claimBadge } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
+import { useUI } from '../components/UIProvider.jsx';
 import AuthLayout from '../components/AuthLayout.jsx';
 import EmailField from '../components/EmailField.jsx';
 import PasswordField from '../components/PasswordField.jsx';
@@ -21,6 +22,7 @@ export default function Claim() {
   const token = params.get('t') || '';
   const nav = useNavigate();
   const { user, setUser, refresh } = useAuth();
+  const { toast } = useUI();
 
   const [state, setState] = useState({ loading: true, check: null });
   const [email, setEmail] = useState('');
@@ -43,13 +45,33 @@ export default function Claim() {
           if (r.destinatarioEmail && !r.destinatarioEmail.includes('+test')) {
             setEmail(r.destinatarioEmail);
           }
+          // AUTO-CLAIM: si el usuario llega ya logueado (ej. tras login redirigido),
+          // reclamamos sin que tenga que dar otro clic.
+          if (user && !busy) {
+            setBusy(true);
+            try {
+              const cl = await claimBadge({ token });
+              await refresh({ force: true });
+              toast('Constancia agregada a tu cuenta', { type: 'success' });
+              nav(`/mis-insignias/${cl.folio}`, { replace: true });
+            } catch (e) {
+              const msg = e?.response?.data?.error || e.message;
+              // Si ya la tenía, también OK: vamos a verla.
+              if (/ya\s*(estaba|reclamada)/i.test(msg)) {
+                nav(`/mis-insignias/${r.folio}`, { replace: true });
+              } else {
+                setErr(msg);
+                setBusy(false);
+              }
+            }
+          }
         }
       } catch (e) {
         if (alive) setState({ loading: false, check: { valid: false, reason: 'invalido' } });
       }
     })();
     return () => { alive = false; };
-  }, [token]);
+  }, [token, user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function claimAsUser() {
     setErr(null); setBusy(true);
@@ -78,7 +100,16 @@ export default function Claim() {
     } catch (e2) {
       const code = e2?.response?.data?.code;
       if (code === 'ACCOUNT_EXISTS') {
-        setErr('Ya existe una cuenta con ese correo. Entra primero y vuelve a abrir el enlace del correo.');
+        // Mejor UX: lo mandamos directo al login con el email pre-llenado y
+        // ?next apuntando a este mismo claim. Después del login, Claim detecta
+        // sesión activa y agrega la constancia con un clic.
+        toast('Esta cuenta ya existe. Inicia sesión y te agregamos la constancia automáticamente.', {
+          type: 'info', duration: 6000,
+        });
+        setTimeout(() => {
+          const next = encodeURIComponent(`/claim?t=${token}`);
+          nav(`/login?email=${encodeURIComponent(email)}&next=${next}`, { replace: true });
+        }, 1500);
       } else {
         setErr(e2?.response?.data?.error || e2.message);
       }

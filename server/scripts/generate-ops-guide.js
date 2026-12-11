@@ -108,6 +108,7 @@ const html = `<!DOCTYPE html>
   <strong>Contenido</strong>
   <ol>
     <li>Arquitectura en 1 minuto</li>
+    <li><strong>Local vs. AWS (dos entornos separados)</strong></li>
     <li>Flujo de trabajo (Git + deploys)</li>
     <li>Cambiar variables de entorno</li>
     <li>Aplicar cambios al backend</li>
@@ -137,7 +138,85 @@ const html = `<!DOCTYPE html>
   <tr><td>Logs</td><td>Todo lo que imprime la Lambda.</td><td>CloudWatch Logs <code>/aws/lambda/idc-insignias-api</code></td></tr>
 </table>
 
-<h2>2. Flujo de trabajo (Git + deploys)</h2>
+<h2>2. Local vs. AWS (dos entornos separados)</h2>
+
+<div class="box box-info">
+  <strong>Lo más importante</strong>: tu máquina local y AWS son DOS mundos aparte.
+  Lo que cambias en local <strong>no se refleja</strong> en AWS hasta que corres los scripts de deploy.
+  Esto es a propósito: puedes romper lo que quieras local sin tocar producción.
+</div>
+
+<table>
+  <tr><th>Concepto</th><th>Local (tu PC)</th><th>AWS (prod)</th></tr>
+  <tr><td>Base de datos</td><td>DynamoDB Local en Docker (<code>:8000</code>) con prefijo <code>dev_</code></td><td>DynamoDB managed (us-west-2) con prefijo <code>prod_</code></td></tr>
+  <tr><td>Storage</td><td>Carpeta <code>server/.storage/</code></td><td>Bucket S3 <code>idc-insignias-data</code></td></tr>
+  <tr><td>Backend</td><td><code>npm run dev:server</code> en puerto 4000</td><td>Lambda <code>idc-insignias-api</code></td></tr>
+  <tr><td>Frontend</td><td><code>npm run dev:client</code> en puerto 5173</td><td>S3 + CloudFront</td></tr>
+  <tr><td>Env vars</td><td><code>.env</code></td><td><code>.env.aws</code> → Lambda env + Secrets Manager</td></tr>
+  <tr><td>URL</td><td><code>http://localhost:5173</code></td><td><code>https://insignias.idconline.mx</code></td></tr>
+  <tr><td>Correos</td><td>EMAIL_TEST_MODE=true recomendado</td><td>SES real</td></tr>
+</table>
+
+<h3>Arrancar el ambiente local (cada vez que te sientas a trabajar)</h3>
+
+<ol>
+  <li><strong>Abre Docker Desktop</strong>. Espera a que diga "Engine running" (icono en la bandeja).</li>
+  <li><strong>En Git Bash, arranca DynamoDB Local</strong>:
+    <pre><code>cd ~/Desktop/dev/insignias-idc
+npm run db:up</code></pre>
+    Si es la primera vez del día esto levanta el contenedor en <code>:8000</code>. Es idempotente (correrlo varias veces no hace nada malo).
+  </li>
+  <li><strong>Si creaste tablas nuevas en el código</strong> (raro):
+    <pre><code>npm run db:init</code></pre>
+    Esto crea/verifica tablas en la DynamoDB local. No afecta prod.
+  </li>
+  <li><strong>Levanta server + client</strong>:
+    <pre><code>npm run dev</code></pre>
+    Server en <code>localhost:4000</code>, cliente en <code>localhost:5173</code>. Vite tiene hot-reload: cambias un archivo, se refresca solo.
+  </li>
+</ol>
+
+<h3>¿Necesito Docker siempre?</h3>
+
+<ul>
+  <li><strong>Sí</strong>, si vas a usar DynamoDB local (lo normal cuando pruebas flujos de datos).</li>
+  <li><strong>No</strong>, si solo vas a tocar CSS/componentes que no leen la DB (puedes trabajar sin el server o apuntando el server a otra DB). Pero lo más fácil es dejar Docker corriendo mientras trabajas.</li>
+</ul>
+
+<h3>Si prefieres apuntar a la DB de AWS desde local (no recomendado)</h3>
+
+<p>Para pruebas puntuales puedes:</p>
+<ol>
+  <li>Quitar <code>DYNAMODB_ENDPOINT</code> de <code>.env</code> (vaciarlo).</li>
+  <li>Poner <code>TABLE_PREFIX=prod_</code>.</li>
+  <li>Reiniciar el server local.</li>
+</ol>
+
+<div class="box"><strong>Cuidado</strong>: así cualquier escritura local va directo a prod. Mejor úsalo solo para leer (ej. un script de diagnóstico). Para trabajar normal, deja Docker + DynamoDB Local.</div>
+
+<h3>¿Cuándo se refleja lo que hago local en AWS?</h3>
+
+<p><strong>Nunca automáticamente</strong>. Tú decides cuándo subir cambios:</p>
+
+<table>
+  <tr><th>Cambio local</th><th>Para que llegue a AWS, corre</th></tr>
+  <tr><td>Código del backend (<code>server/</code>)</td><td><code>./infra/03-lambda.sh</code></td></tr>
+  <tr><td>Código del frontend (<code>client/</code>)</td><td><code>./infra/04-frontend.sh</code> + invalidation CloudFront</td></tr>
+  <tr><td>Nueva env var en <code>.env.aws</code> (normal)</td><td><code>./infra/03-lambda.sh</code></td></tr>
+  <tr><td>Nueva env var SECRET</td><td><code>./infra/02-infra.sh</code> + <code>./infra/03-lambda.sh</code></td></tr>
+  <tr><td>Nueva tabla DynamoDB</td><td><code>./infra/02-infra.sh</code> (crea en AWS lo que exista en <code>db/tables.js</code>)</td></tr>
+  <tr><td>Nada que afecte a usuarios (solo scripts, docs, tests)</td><td>No deployas, solo commit + push</td></tr>
+</table>
+
+<h3>Apagar al terminar el día</h3>
+
+<p>Opcional, pero si quieres liberar RAM:</p>
+<pre><code>npm run db:down   # apaga el contenedor de Docker
+# Ctrl+C en la terminal de npm run dev (apaga server + Vite)</code></pre>
+
+<p>Los datos de DynamoDB local persisten en un volumen de Docker (no se borran al apagar el contenedor).</p>
+
+<h2>3. Flujo de trabajo (Git + deploys)</h2>
 
 <p>Recomendación: <strong>no toques master directo</strong>. Trabaja en ramas:</p>
 
@@ -157,7 +236,7 @@ git push origin master
   <strong>¿Cuándo deployar?</strong> Después del merge a master, no antes. Así el código en AWS es siempre lo que está en <code>origin/master</code>.
 </div>
 
-<h2>3. Cambiar variables de entorno</h2>
+<h2>4. Cambiar variables de entorno</h2>
 
 <h3><span class="tag tag-env">env</span> Variables no sensibles (ej. ADMIN_EMAILS, APP_URL, ALLOW_EVENT_RESET)</h3>
 
@@ -198,7 +277,7 @@ git push origin master
   </li>
 </ol>
 
-<h2>4. Aplicar cambios al backend</h2>
+<h2>5. Aplicar cambios al backend</h2>
 
 <h3><span class="tag tag-back">backend</span> Cambié código en <code>server/</code> ¿cómo lo subo?</h3>
 
@@ -228,7 +307,7 @@ git push origin master
   <li><code>./infra/03-lambda.sh</code> (el script hace <code>npm install --omit=dev</code> dentro del bundle).</li>
 </ol>
 
-<h2>5. Aplicar cambios al frontend</h2>
+<h2>6. Aplicar cambios al frontend</h2>
 
 <h3><span class="tag tag-front">frontend</span> Cambié código en <code>client/</code></h3>
 
@@ -253,7 +332,7 @@ git push origin master
 
 <p>El script <code>04-frontend.sh</code> ya detecta tu distribución de CloudFront por el alias y lanza la invalidation automáticamente. Si por alguna razón no lo hace, córrela manual.</p>
 
-<h2>6. Trabajar con DynamoDB</h2>
+<h2>7. Trabajar con DynamoDB</h2>
 
 <table>
   <tr><th>Tabla</th><th>Para qué</th><th>Toca con cuidado</th></tr>
@@ -290,7 +369,7 @@ git push origin master
   <li>Te crea una tabla nueva con esos datos. De ahí migras lo necesario.</li>
 </ol>
 
-<h2>7. Crear o resetear admins</h2>
+<h2>8. Crear o resetear admins</h2>
 
 <p>Script directo en DynamoDB, sin SMTP ni correos:</p>
 
@@ -304,7 +383,7 @@ git push origin master
 
 <p>Password mínima: 8 chars, 1 letra, 1 número.</p>
 
-<h2>8. Ver logs y monitorear</h2>
+<h2>9. Ver logs y monitorear</h2>
 
 <h3>Logs de Lambda en vivo</h3>
 
@@ -328,7 +407,7 @@ git push origin master
   <li>CloudFront → tab Reports → traffic, cache hit rate</li>
 </ul>
 
-<h2>9. Troubleshooting común</h2>
+<h2>10. Troubleshooting común</h2>
 
 <table>
   <tr><th>Síntoma</th><th>Causa probable</th><th>Fix</th></tr>
@@ -374,7 +453,7 @@ git push origin master
   </tr>
 </table>
 
-<h2>10. Rollback rápido</h2>
+<h2>11. Rollback rápido</h2>
 
 <h3>Backend</h3>
 
@@ -394,7 +473,7 @@ git push origin master
 
 <p>Usa PITR (ver sección 6).</p>
 
-<h2>11. Qué sigue (pendientes para prod real)</h2>
+<h2>12. Qué sigue (pendientes para prod real)</h2>
 
 <ul>
   <li><strong>Visor público /v/&lt;folio&gt;</strong>: el correo lo linkea pero aún no existe la ruta → 404.</li>

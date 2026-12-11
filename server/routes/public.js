@@ -72,7 +72,7 @@ router.get('/public/events', async (req, res, next) => {
         RequestItems: {
           [T.EventTemplates.name]: {
             Keys: chunk.map((eventId) => ({ eventId })),
-            ProjectionExpression: 'eventId, insigniaKey, fondoKey',
+            ProjectionExpression: 'eventId, insigniaKey, fondoKey, carouselKey',
           },
         },
       }));
@@ -81,12 +81,14 @@ router.get('/public/events', async (req, res, next) => {
       }
     }
 
-    res.json(items.map((e) => ({
-      ...e,
-      insigniaUrl: templates[String(e.id)]?.insigniaKey
-        ? `/api/files/${templates[String(e.id)].insigniaKey}`
-        : null,
-    })));
+    res.json(items.map((e) => {
+      const t = templates[String(e.id)];
+      return {
+        ...e,
+        insigniaUrl: t?.insigniaKey ? `/api/files/${t.insigniaKey}` : null,
+        carouselUrl: t?.carouselKey ? `/api/files/${t.carouselKey}` : null,
+      };
+    }));
   } catch (err) {
     console.error('[GET /public/events]', err.name, err.message, err.stack);
     res.status(500).json({ error: err.message });
@@ -114,10 +116,39 @@ router.get('/public/events/:id', async (req, res, next) => {
       description,
       insigniaUrl: tpl?.insigniaKey ? `/api/files/${tpl.insigniaKey}` : null,
       fondoUrl: tpl?.fondoKey ? `/api/files/${tpl.fondoKey}` : null,
+      carouselUrl: tpl?.carouselKey ? `/api/files/${tpl.carouselKey}` : null,
       hasTemplate: !!tpl,
     });
   } catch (err) {
     console.error('[GET /public/events/:id]', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/public/badges/:folio
+// Verificación pública de una constancia emitida. SIN datos personales extra
+// (solo nombre del destinatario, evento, fecha y folio).
+router.get('/public/badges/:folio', async (req, res, next) => {
+  try {
+    const { getBadgeByFolio } = await import('../auth/claims.js');
+    const b = await getBadgeByFolio(req.params.folio);
+    if (!b) return res.status(404).json({ error: 'Constancia no encontrada' });
+    if (b.isTest) return res.status(404).json({ error: 'Constancia no válida' });
+    const base = (process.env.APP_URL || '').replace(/\/+$/, '');
+    res.json({
+      valid: true,
+      folio: b.folio,
+      nombre: b.nombre,
+      evento: b.evento,
+      tipoEvento: b.tipoEvento,
+      fecha: b.fecha,
+      pie: b.pie,
+      pngUrl: b.pngKey ? `${base}/api/files/${b.pngKey}` : null,
+      emitidoPor: 'IDC Asesor Fiscal, Jurídico y Laboral',
+      status: b.status,
+    });
+  } catch (err) {
+    console.error('[GET /public/badges/:folio]', err.message);
     res.status(500).json({ error: err.message });
   }
 });

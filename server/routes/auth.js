@@ -170,6 +170,10 @@ router.post('/auth/logout', async (req, res, next) => {
 
 // GET /api/auth/me
 router.get('/auth/me', (req, res) => {
+  // No-cache estricto: CloudFront no debe cachear este endpoint ni por un
+  // segundo, porque depende del cookie `sid` y sería fuga de sesión.
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
   if (!req.user) return res.status(401).json({ error: 'Sin sesión' });
   res.json(req.user);
 });

@@ -38,16 +38,11 @@ function layout({ title, intro, buttonText, url, vigencia, logoSrc, fromEmail })
 }
 
 async function buildMail({ to, subject, title, intro, buttonText, url, vigencia }) {
-  const urlLocalhost = isLocalhostUrl(process.env.APP_URL);
+  // Siempre CID inline para que el logo se vea aunque el cliente bloquee imágenes remotas.
   const attachments = [];
-  let logoSrc;
-  if (urlLocalhost) {
-    const logoBuf = await readFile(LOGO_PATH);
-    attachments.push({ filename: 'logo-idc.png', content: logoBuf, cid: 'logo-idc@idc', contentType: 'image/png', contentDisposition: 'inline' });
-    logoSrc = 'cid:logo-idc@idc';
-  } else {
-    logoSrc = `${(process.env.APP_URL || '').replace(/\/+$/, '')}/api/files/assets/logo-idc.png`;
-  }
+  const logoBuf = await readFile(LOGO_PATH);
+  attachments.push({ filename: 'logo-idc.png', content: logoBuf, cid: 'logo-idc@idc', contentType: 'image/png', contentDisposition: 'inline' });
+  const logoSrc = 'cid:logo-idc@idc';
   const fromEmail = process.env.FROM_EMAIL;
   const html = layout({ title, intro, buttonText, url, vigencia, logoSrc, fromEmail });
   const text = [title, '', intro.replace(/<[^>]+>/g, ''), '', buttonText + ': ' + url, '', `Vigencia: ${vigencia}`, '', `Soporte: ${fromEmail}`].join('\n');
@@ -78,16 +73,11 @@ export async function sendInterestMail({ event, contacto, sessionUser }) {
   const to = process.env.INTEREST_TO || process.env.FROM_EMAIL;
   if (!to) throw new Error('INTEREST_TO / FROM_EMAIL no configurados');
 
-  const urlLocalhost = isLocalhostUrl(process.env.APP_URL);
+  // Siempre CID inline para que el logo se vea aunque el cliente bloquee imágenes remotas.
   const attachments = [];
-  let logoSrc;
-  if (urlLocalhost) {
-    const logoBuf = await readFile(LOGO_PATH);
-    attachments.push({ filename: 'logo-idc.png', content: logoBuf, cid: 'logo-idc@idc', contentType: 'image/png', contentDisposition: 'inline' });
-    logoSrc = 'cid:logo-idc@idc';
-  } else {
-    logoSrc = `${(process.env.APP_URL || '').replace(/\/+$/, '')}/api/files/assets/logo-idc.png`;
-  }
+  const logoBuf = await readFile(LOGO_PATH);
+  attachments.push({ filename: 'logo-idc.png', content: logoBuf, cid: 'logo-idc@idc', contentType: 'image/png', contentDisposition: 'inline' });
+  const logoSrc = 'cid:logo-idc@idc';
   const fromEmail = process.env.FROM_EMAIL;
 
   const fechaStr = event.fecha ? new Date(event.fecha.replace(' ', 'T') + 'Z').toLocaleString('es-MX', {
@@ -174,16 +164,11 @@ export async function sendInterestMail({ event, contacto, sessionUser }) {
 }
 
 export async function sendClaimsPendingMail({ to, items }) {
-  const urlLocalhost = isLocalhostUrl(process.env.APP_URL);
+  // Siempre CID inline para que el logo se vea aunque el cliente bloquee imágenes remotas.
   const attachments = [];
-  let logoSrc;
-  if (urlLocalhost) {
-    const logoBuf = await readFile(LOGO_PATH);
-    attachments.push({ filename: 'logo-idc.png', content: logoBuf, cid: 'logo-idc@idc', contentType: 'image/png', contentDisposition: 'inline' });
-    logoSrc = 'cid:logo-idc@idc';
-  } else {
-    logoSrc = `${(process.env.APP_URL || '').replace(/\/+$/, '')}/api/files/assets/logo-idc.png`;
-  }
+  const logoBuf = await readFile(LOGO_PATH);
+  attachments.push({ filename: 'logo-idc.png', content: logoBuf, cid: 'logo-idc@idc', contentType: 'image/png', contentDisposition: 'inline' });
+  const logoSrc = 'cid:logo-idc@idc';
   const fromEmail = process.env.FROM_EMAIL;
   const rows = items.map((it) => (
     `<tr><td style="padding:12px 0;border-bottom:1px solid #eeeeee;">

@@ -95,6 +95,18 @@ export const TABLES = [
     },
   },
   {
+    // Jobs de envío masivo en curso. Persistir aquí evita que el estado se
+    // pierda si Lambda cambia de container entre el POST /send y los GET /status.
+    // TTL de 1 hora: pasados 60min se borra solo aunque no se haya cerrado bien.
+    logicalName: 'SendJobs',
+    schema: {
+      AttributeDefinitions: [{ AttributeName: 'eventId', AttributeType: 'S' }],
+      KeySchema: [{ AttributeName: 'eventId', KeyType: 'HASH' }],
+      BillingMode: 'PAY_PER_REQUEST',
+    },
+    ttl: { AttributeName: 'expiresAt', Enabled: true },
+  },
+  {
     logicalName: 'AuthTokens',
     schema: {
       AttributeDefinitions: [{ AttributeName: 'token', AttributeType: 'S' }],

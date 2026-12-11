@@ -11,7 +11,7 @@ import { storage } from '../storage/index.js';
 import { generateConstanciaPdf, generateConstanciaPng, closeBrowser } from '../constancias/render.js';
 import { constanciaFromOdoo } from '../constancias/fromOdoo.js';
 import { renderCorreoConstancia } from '../mail/renderMail.js';
-import { getTransport, getFrom, isTestMode, wrapForTestMode, testRecipients, isSesSandboxError } from '../mail/transport.js';
+import { getTransport, getFrom, isTestMode, wrapForTestMode, testRecipients, isSesSandboxError, sendMailWithRetry } from '../mail/transport.js';
 import { postNote } from '../odoo.js';
 import { createToken } from '../auth/tokens.js';
 import { registerClaimToken } from '../auth/claims.js';
@@ -131,12 +131,12 @@ export async function markTemplateSent(eventId, { isTest }) {
 
 // Genera PDF+PNG para un asistente. El `folio` ya viene decidido afuera (reusa
 // el existente si el badge ya se emitió una vez, o random nuevo si es la primera).
+// En Lambda hacemos PDF y PNG en SECUENCIA (no paralelo) para no estresar el
+// binario de chromium, que da ETXTBSY cuando compiten dos pages al mismo tiempo.
 async function renderAndStore(eventId, folio, data) {
   const payload = { ...data, folio };
-  const [pdfBuffer, pngBuffer] = await Promise.all([
-    generateConstanciaPdf(payload),
-    generateConstanciaPng(payload, 1),
-  ]);
+  const pdfBuffer = await generateConstanciaPdf(payload);
+  const pngBuffer = await generateConstanciaPng(payload, 1);
   const pdfKey = `constancias/${eventId}/${folio}.pdf`;
   const pngKey = `constancias/${eventId}/${folio}.png`;
   await Promise.all([
@@ -251,8 +251,7 @@ export async function sendOneAttendee(ctx, attendee) {
   const wrapped = wrapForTestMode({ to: attendee.effectiveEmail, subject: mail.subject });
 
   try {
-    const transporter = getTransport();
-    await transporter.sendMail({
+    await sendMailWithRetry({
       from: getFrom(),
       to: wrapped.to,
       subject: wrapped.subject,
@@ -274,7 +273,10 @@ export async function sendOneAttendee(ctx, attendee) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function sendBatch(ctx, attendees, { concurrency = 2, delayMs = 400, onProgress } = {}) {
+export async function sendBatch(ctx, attendees, { concurrency, delayMs = 400, onProgress } = {}) {
+  // En Lambda forzamos concurrency 1: Chromium sufre con pages concurrentes
+  // en entornos con /tmp limitado, y la latencia es la misma.
+  if (!concurrency) concurrency = process.env.AWS_LAMBDA_FUNCTION_NAME ? 1 : 2;
   const results = [];
   const queue = [...attendees];
   const workers = Array.from({ length: Math.min(concurrency, queue.length || 1) }, async () => {
@@ -332,7 +334,7 @@ export async function resendAttendee(ctx, attendee) {
   });
   const wrapped = wrapForTestMode({ to: attendee.effectiveEmail, subject: mail.subject });
   try {
-    await getTransport().sendMail({
+    await sendMailWithRetry({
       from: getFrom(), to: wrapped.to, subject: wrapped.subject,
       html: mail.html, text: mail.text, attachments: mail.attachments,
     });

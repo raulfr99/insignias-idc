@@ -26,7 +26,9 @@ export default function TemplateSection({ eventId, attendees, onTemplateChange }
   const [form, setForm] = useState({
     insignia: null, insigniaPreview: null,
     fondo: null, fondoPreview: null,
+    carousel: null, carouselPreview: null,
     resetFondo: false,
+    resetCarousel: false,
     descripcion: '',
   });
 
@@ -56,6 +58,13 @@ export default function TemplateSection({ eventId, attendees, onTemplateChange }
   function clearFondoLocal() {
     setForm((f) => ({ ...f, fondo: null, fondoPreview: null, resetFondo: !!template?.fondoKey }));
   }
+  function onCarousel(file) {
+    if (!file) return;
+    setForm((f) => ({ ...f, carousel: file, carouselPreview: URL.createObjectURL(file), resetCarousel: false }));
+  }
+  function clearCarouselLocal() {
+    setForm((f) => ({ ...f, carousel: null, carouselPreview: null, resetCarousel: !!template?.carouselKey }));
+  }
 
   async function onSave() {
     setSaving(true);
@@ -66,7 +75,9 @@ export default function TemplateSection({ eventId, attendees, onTemplateChange }
       setForm({
         insignia: null, insigniaPreview: null,
         fondo: null, fondoPreview: null,
+        carousel: null, carouselPreview: null,
         resetFondo: false,
+        resetCarousel: false,
         descripcion: saved.descripcion || '',
       });
       setEditing(false);
@@ -132,6 +143,9 @@ export default function TemplateSection({ eventId, attendees, onTemplateChange }
     : null;
   const insigniaActualUrl = template?.insigniaKey
     ? `/api/files/${template.insigniaKey}?v=${previewVersion}`
+    : null;
+  const carouselActualUrl = template?.carouselKey
+    ? `/api/files/${template.carouselKey}?v=${previewVersion}`
     : null;
 
   return (
@@ -231,6 +245,40 @@ export default function TemplateSection({ eventId, attendees, onTemplateChange }
             </div>
           </div>
 
+          {/* IMAGEN DEL CARRUSEL (landing) */}
+          <div className="tpl-dropzone" style={{ marginTop: 16 }}>
+            <h4>Imagen para el carrusel del landing</h4>
+            <p className="hint">
+              Banner alusivo al evento que aparece en el carrusel de la página principal.
+              <strong> PNG o JPG 16:9</strong> (ideal 1600×900 px, mínimo 1200×675, máximo 2 MB).
+              Si no subes una, se usa la insignia sobre el color de la categoría.
+            </p>
+            {(form.carouselPreview || (carouselActualUrl && !form.resetCarousel)) ? (
+              <div className="tpl-dropzone-preview" style={{ aspectRatio: '16 / 9' }}>
+                <img alt="carrusel" src={form.carouselPreview || carouselActualUrl} />
+              </div>
+            ) : (
+              <div className="tpl-dropzone-preview empty" style={{ aspectRatio: '16 / 9' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+                  <ImageIcon size={24} />
+                  <span>{form.resetCarousel ? 'Volverá a la imagen por defecto' : 'Sin imagen custom (usará insignia + color)'}</span>
+                </div>
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+              <label className="tpl-file-btn">
+                <Upload size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                {(form.carousel || carouselActualUrl) ? 'Reemplazar imagen' : 'Subir imagen'}
+                <input type="file" accept="image/png,image/jpeg" onChange={(e) => onCarousel(e.target.files?.[0])} />
+              </label>
+              {(form.carousel || carouselActualUrl) && (
+                <button type="button" className="btn btn-ghost" onClick={clearCarouselLocal}>
+                  Usar default
+                </button>
+              )}
+            </div>
+          </div>
+
           {/* DESCRIPCIÓN PÚBLICA */}
           <div className="tpl-descripcion-editor" style={{ marginTop: 20 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 }}>
@@ -277,7 +325,9 @@ export default function TemplateSection({ eventId, attendees, onTemplateChange }
                   setForm({
                     insignia: null, insigniaPreview: null,
                     fondo: null, fondoPreview: null,
+                    carousel: null, carouselPreview: null,
                     resetFondo: false,
+                    resetCarousel: false,
                     descripcion: template?.descripcion || '',
                   });
                 }}
