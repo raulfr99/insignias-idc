@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import {
   fetchAttendees, fetchEvent, fetchTemplate, fetchBadges,
-  resendAttendee, regenerateAttendee,
+  resendAttendee, regenerateAttendee, fetchSendSummary,
 } from '../api.js';
 import { detectCategory } from '../utils/category.js';
 import {
@@ -62,6 +62,13 @@ export default function EventDetail() {
       })
       .catch((e) => alive && setError(e?.response?.data?.error || e.message))
       .finally(() => alive && setLoading(false));
+
+    // Si hay un envío en curso para este evento, abrir el modal automáticamente
+    // para que el admin vea el progreso sin tener que re-hacer clic en "Enviar".
+    fetchSendSummary(id)
+      .then((s) => { if (alive && s?.enCurso) setShowSendModal(true); })
+      .catch(() => { /* sin template no hay summary, ignoramos */ });
+
     return () => { alive = false; };
   }, [id]);
 

@@ -93,7 +93,7 @@ router.get('/events/:id/send/summary', requireAdmin, async (req, res, next) => {
       aEnviar,
       yaEnviados,
       sinCorreo,
-      enCurso: hasActiveJob(eventId),
+      enCurso: await hasActiveJob(eventId),
       testBadges,
       totalBadges: badges.length,
       allowReset: process.env.ALLOW_EVENT_RESET === 'true',
@@ -174,7 +174,7 @@ router.post('/events/:id/send/test', requireAdmin, async (req, res, next) => {
 router.post('/events/:id/send', requireAdmin, async (req, res, next) => {
   try {
     const eventId = String(req.params.id);
-    if (hasActiveJob(eventId)) return res.status(409).json({ error: 'Ya hay un envío en curso para este evento' });
+    if (await hasActiveJob(eventId)) return res.status(409).json({ error: 'Ya hay un envío en curso para este evento' });
 
     const ctx = await loadContext(eventId);
     const attendees = await loadAttendees(eventId);
@@ -190,36 +190,61 @@ router.post('/events/:id/send', requireAdmin, async (req, res, next) => {
     }
 
     const batchCtx = { ...ctx, isTest: isTestMode() };
-    startJob(eventId, toSend.length);
-    res.status(202).json({ ok: true, total: toSend.length, enCurso: true });
 
-    // Ejecuta en segundo plano (mismo proceso).
-    (async () => {
-      try {
-        await sendBatch(batchCtx, toSend, {
-          concurrency: 2, delayMs: 400,
-          onProgress: (r) => onResult(eventId, r),
-        });
-        const job = getJob(eventId);
-        if (!batchCtx.isTest) {
-          const lines = [
-            `<p><b>Constancias enviadas</b>: ${job.sent} enviadas, ${job.failed} fallidas, ${job.skipped} omitidas (sin correo).</p>`,
-            `<p>Plantilla: <b>${ctx.template.tipoEvento}</b>. Enviado por ${req.admin?.email || 'sistema'} el ${new Date().toISOString()}.</p>`,
-          ];
-          if (job.failures?.length) {
-            lines.push('<p><b>Fallidos:</b></p><ul>' +
-              job.failures.map((f) => `<li>asistente ${f.attendeeId}: ${f.error}</li>`).join('') + '</ul>');
-          }
-          try { await postNote('event.event', eventId, lines.join('')); }
-          catch (e) { console.warn('[odoo note batch]', e.message); }
-        }
-        await markTemplateSent(eventId, { isTest: batchCtx.isTest });
-      } catch (err) {
-        console.error('[send batch] error:', err);
-      } finally {
-        finishJob(eventId);
+    // En Lambda con serverless-http, el proceso se congela apenas se escribe el
+    // response. Por eso TODO el batch debe correr ANTES de responder. El modal
+    // ya no polleaba un background job — pollea DynamoDB que se va actualizando
+    // en vivo mientras este handler corre. Response final trae el resumen.
+    try { await startJob(eventId, toSend.length); }
+    catch (err) {
+      console.error('[send] no pude iniciar el job:', err.message);
+      return res.status(500).json({
+        error: 'No pude iniciar el envío: ' + err.message
+          + '. ¿Corriste ./infra/02-infra.sh para crear la tabla SendJobs?',
+      });
+    }
+
+    let batchError = null;
+    try {
+      console.log(`[send] arrancando batch de ${toSend.length} asistentes para evento ${eventId}`);
+      await sendBatch(batchCtx, toSend, {
+        delayMs: 400,
+        onProgress: (r) => {
+          console.log(`[send] ${r.status} asistente=${r.attendeeId} folio=${r.folio || ''} ${r.error ? '(' + r.error + ')' : ''}`);
+          return onResult(eventId, r).catch((e) => console.warn('[onResult]', e.message));
+        },
+      });
+    } catch (err) {
+      batchError = err;
+      console.error('[send batch] error:', err);
+    }
+
+    const finalJob = await getJob(eventId);
+
+    if (!batchCtx.isTest && finalJob) {
+      const lines = [
+        `<p><b>Constancias enviadas</b>: ${finalJob.sent} enviadas, ${finalJob.failed} fallidas, ${finalJob.skipped} omitidas (sin correo).</p>`,
+        `<p>Plantilla: <b>${ctx.template.tipoEvento}</b>. Enviado por ${req.user?.email || 'sistema'} el ${new Date().toISOString()}.</p>`,
+      ];
+      if (finalJob.failures?.length) {
+        lines.push('<p><b>Fallidos:</b></p><ul>' +
+          finalJob.failures.map((f) => `<li>asistente ${f.attendeeId}: ${f.error}</li>`).join('') + '</ul>');
       }
-    })();
+      try { await postNote('event.event', eventId, lines.join('')); }
+      catch (e) { console.warn('[odoo note batch]', e.message); }
+    }
+    try { await markTemplateSent(eventId, { isTest: batchCtx.isTest }); } catch (_) {}
+    try { await finishJob(eventId); } catch (_) {}
+
+    console.log(`[send] batch completo: sent=${finalJob?.sent} failed=${finalJob?.failed} skipped=${finalJob?.skipped}`);
+    res.status(200).json({
+      ok: !batchError,
+      total: toSend.length,
+      sent: finalJob?.sent || 0,
+      failed: finalJob?.failed || 0,
+      skipped: finalJob?.skipped || 0,
+      error: batchError?.message,
+    });
   } catch (err) {
     if (err.status === 404) return res.status(404).json({ error: err.message });
     next(err);
@@ -228,7 +253,7 @@ router.post('/events/:id/send', requireAdmin, async (req, res, next) => {
 
 // GET /api/events/:id/send/status
 router.get('/events/:id/send/status', requireAdmin, async (req, res) => {
-  const j = getJob(req.params.id);
+  const j = await getJob(req.params.id);
   if (!j) return res.json({ enCurso: false, idle: true });
   res.json(j);
 });
@@ -264,7 +289,7 @@ router.delete('/events/:id/test-badges', requireAdmin, async (req, res, next) =>
   try {
     if (!isTestMode()) return res.status(400).json({ error: 'Solo disponible en modo prueba' });
     const r = await deleteTestBadgesByEvent(req.params.id);
-    clearJob(req.params.id);
+    await clearJob(req.params.id);
     res.json({ ok: true, ...r });
   } catch (err) { next(err); }
 });
@@ -292,21 +317,32 @@ router.post('/events/:id/send/resend-all', requireAdmin, async (req, res, next) 
     if (!sentCount) return res.status(400).json({ error: 'No hay constancias que reenviar' });
 
     const batchCtx = { ...ctx, isTest: isTestMode() };
-    startJob(eventId, sentCount);
-    res.status(202).json({ ok: true, total: sentCount, enCurso: true });
+    await startJob(eventId, sentCount);
 
-    (async () => {
-      try {
-        await resendAllForEvent(batchCtx, async (regId) => byId.get(String(regId)) || null, {
-          onProgress: (r) => onResult(eventId, r),
-        });
-        if (!batchCtx.isTest) {
-          const job = getJob(eventId);
-          const line = `<p><b>Reenvío a todos</b>: ${job.sent} enviadas, ${job.failed} fallidas. Hecho por ${req.user?.email || 'sistema'} el ${new Date().toISOString()}.</p>`;
-          try { await postNote('event.event', eventId, line); } catch (e) { console.warn('[odoo note resend-all]', e.message); }
-        }
-      } finally { finishJob(eventId); }
-    })();
+    let batchError = null;
+    try {
+      await resendAllForEvent(batchCtx, async (regId) => byId.get(String(regId)) || null, {
+        onProgress: (r) => onResult(eventId, r).catch(() => {}),
+      });
+    } catch (err) {
+      batchError = err;
+      console.error('[resend-all] error:', err);
+    }
+
+    const finalJob = await getJob(eventId);
+    if (!batchCtx.isTest && finalJob) {
+      const line = `<p><b>Reenvío a todos</b>: ${finalJob.sent} enviadas, ${finalJob.failed} fallidas. Hecho por ${req.user?.email || 'sistema'} el ${new Date().toISOString()}.</p>`;
+      try { await postNote('event.event', eventId, line); } catch (e) { console.warn('[odoo note resend-all]', e.message); }
+    }
+    try { await finishJob(eventId); } catch (_) {}
+
+    res.status(200).json({
+      ok: !batchError,
+      total: sentCount,
+      sent: finalJob?.sent || 0,
+      failed: finalJob?.failed || 0,
+      error: batchError?.message,
+    });
   } catch (err) {
     if (err.status === 404) return res.status(404).json({ error: err.message });
     next(err);

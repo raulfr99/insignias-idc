@@ -106,22 +106,36 @@ export async function renderConstanciaHtml(data) {
 
 // Un solo navegador reutilizado: generar 300 constancias no abre 300 Chromes.
 // En Lambda el browser se reutiliza entre invocaciones del mismo "warm" container.
+//
+// IMPORTANTE: asignamos browserPromise antes del primer await para que llamadas
+// concurrentes (ej. 2 asistentes en paralelo) no corran la inicialización dos
+// veces. Esto evita el `ETXTBSY` que ocurría cuando dos invocaciones extraían
+// el binario de chromium en /tmp a la vez.
 let browserPromise;
-async function getBrowser() {
+function getBrowser() {
   if (!browserPromise) {
-    if (IS_LAMBDA) {
-      browserPromise = puppeteer.launch({
-        args: [...chromium.args, '--font-render-hinting=none'],
-        defaultViewport: chromium.defaultViewport,
-        executablePath: await chromium.executablePath(),
-        headless: chromium.headless,
-      });
-    } else {
-      browserPromise = puppeteer.launch({
-        headless: true,
-        args: ['--no-sandbox', '--disable-setuid-sandbox', '--font-render-hinting=none'],
-      });
-    }
+    browserPromise = (async () => {
+      try {
+        if (IS_LAMBDA) {
+          const executablePath = await chromium.executablePath();
+          return await puppeteer.launch({
+            args: [...chromium.args, '--font-render-hinting=none'],
+            defaultViewport: chromium.defaultViewport,
+            executablePath,
+            headless: chromium.headless,
+          });
+        }
+        return await puppeteer.launch({
+          headless: true,
+          args: ['--no-sandbox', '--disable-setuid-sandbox', '--font-render-hinting=none'],
+        });
+      } catch (err) {
+        // Si falló el launch, limpiamos la promise cacheada para que el siguiente
+        // intento vuelva a probar (en vez de quedarse con la promise rechazada).
+        browserPromise = null;
+        throw err;
+      }
+    })();
   }
   return browserPromise;
 }

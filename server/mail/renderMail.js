@@ -55,27 +55,22 @@ function shareLinks({ evento, folio, urlPublica, pngUrl, fecha }) {
  */
 export async function renderCorreoConstancia(p) {
   const t = await tpl();
-  const urlLocalhost = isLocalhostUrl(process.env.APP_URL);
 
+  // Siempre usamos CID (imagen embebida en el correo) tanto en local como en
+  // prod. Evita que el logo falle cuando el cliente de correo bloquea imágenes
+  // externas, y nos ahorra depender de que los assets estén en S3 público.
   const attachments = [];
-  let logoSrc, constanciaSrc;
-
-  if (urlLocalhost) {
-    const logoBuf = await readFile(LOGO_PATH);
-    attachments.push({
-      filename: 'logo-idc.png', content: logoBuf,
-      cid: 'logo-idc@idc', contentType: 'image/png', contentDisposition: 'inline',
-    });
-    attachments.push({
-      filename: `constancia-${p.folio}.png`, content: p.pngBuffer,
-      cid: 'constancia@idc', contentType: 'image/png', contentDisposition: 'inline',
-    });
-    logoSrc = 'cid:logo-idc@idc';
-    constanciaSrc = 'cid:constancia@idc';
-  } else {
-    logoSrc = `${(process.env.APP_URL || '').replace(/\/+$/, '')}/api/files/assets/logo-idc.png`;
-    constanciaSrc = p.pngUrl;
-  }
+  const logoBuf = await readFile(LOGO_PATH);
+  attachments.push({
+    filename: 'logo-idc.png', content: logoBuf,
+    cid: 'logo-idc@idc', contentType: 'image/png', contentDisposition: 'inline',
+  });
+  attachments.push({
+    filename: `constancia-${p.folio}.png`, content: p.pngBuffer,
+    cid: 'constancia@idc', contentType: 'image/png', contentDisposition: 'inline',
+  });
+  const logoSrc = 'cid:logo-idc@idc';
+  const constanciaSrc = 'cid:constancia@idc';
 
   attachments.push({
     filename: `Constancia-${slug(p.evento)}-${p.folio}.pdf`,

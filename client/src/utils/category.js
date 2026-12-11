@@ -6,7 +6,7 @@ export const CATEGORIES = {
   seguridad:     { key: 'seguridad',     label: 'SEGURIDAD SOCIAL',     color: '#8E4A9E' },
   comercio:      { key: 'comercio',      label: 'COMERCIO EXTERIOR',    color: '#1E4E8C' },
   juridico:      { key: 'juridico',      label: 'JURIDICO EMPRESARIAL', color: '#7CB342' },
-  finanzas:      { key: 'finanzas',      label: 'FINANZAS',             color: '#C2185B' },
+  finanzas:      { key: 'finanzas',      label: 'PRÁCTICA CONFIABLE',   color: '#C2185B' },
   laboral:       { key: 'laboral',       label: 'LABORAL',              color: '#29B6D5' },
   general:       { key: 'general',       label: 'IDC',                  color: '#CF1A20' },
 };

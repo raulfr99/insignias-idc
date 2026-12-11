@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Award, Mail, Share2, Calendar, Clock, Monitor, MapPin, ChevronLeft, ChevronRight } from 'lucide-react';
-import { CATEGORIES } from '../utils/category.js';
+import { Award, Mail, Share2, Calendar, Clock, Monitor, MapPin, ChevronLeft, ChevronRight, ArrowRight } from 'lucide-react';
+import { CATEGORIES, detectCategory } from '../utils/category.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { fetchPublicEvents } from '../api.js';
 import { formatLong, eventStatus, hoursBetween } from '../utils/date.js';
@@ -11,7 +11,7 @@ import insigniaFiscal from '../assets/Insignias-fiscal.png';
 import insigniaSS from '../assets/Insignias-ss.png';
 import insigniaCE from '../assets/Insignias-ce.png';
 import insigniaJE from '../assets/Insignias-je.png';
-import insigniaFinanzas from '../assets/Insignias-finanzas.png';
+import insigniaPractica from '../assets/Insignia-practica.png';
 import insigniaLaboral from '../assets/Insignias-laboral.png';
 
 const CAT_ORDER = ['fiscal', 'seguridad', 'comercio', 'juridico', 'finanzas', 'laboral'];
@@ -20,21 +20,19 @@ const CAT_IMG = {
   seguridad: insigniaSS,
   comercio: insigniaCE,
   juridico: insigniaJE,
-  finanzas: insigniaFinanzas,
+  finanzas: insigniaPractica,
   laboral: insigniaLaboral,
 };
 
 export default function Landing() {
   const { user } = useAuth();
-  const ctaHref = user ? '/mis-insignias' : '/explora';
+  const [events, setEvents] = useState(null);
 
-  const [events, setEvents] = useState(null); // null = loading, [] = sin próximos
   useEffect(() => {
     let alive = true;
     fetchPublicEvents()
       .then((list) => {
         if (!alive) return;
-        // Solo eventos próximos (ni "en curso" ni "terminados")
         const filtered = list.filter((e) => eventStatus(e.date_begin, e.date_end) === 'upcoming');
         filtered.sort((a, b) => (a.date_begin || '').localeCompare(b.date_begin || ''));
         setEvents(filtered);
@@ -45,56 +43,11 @@ export default function Landing() {
 
   return (
     <div>
-      {/* ============== HERO (fondoLanding como background único) ============== */}
-      <section
-        className="landing-hero"
-        style={{ backgroundImage: `url(${fondoLanding})` }}
-      >
-        <div className="landing-hero-overlay" />
-        <div className="landing-hero-inner">
-          <div className="landing-hero-content">
-            <div className="eyebrow">Insignias digitales IDC</div>
-            <h1>Tu actualización profesional, <br />respaldada por expertos.</h1>
-            <p>
-              Consulta, descarga y comparte tus constancias de los seminarios y eventos de IDC.
-              Acredita tu dominio técnico y demuestra tu compromiso con la excelencia empresarial.
-            </p>
-            <div className="landing-hero-cta">
-              <Link to={ctaHref} className="btn btn-primary btn-lg">
-                {user ? 'Ver mis insignias' : 'Explora nuestros eventos'}
-              </Link>
-              {!user && <Link to="/login" className="btn btn-ghost btn-lg">Iniciar sesión</Link>}
-              {user?.role === 'admin' && <Link to="/eventos" className="btn btn-ghost btn-lg">Panel admin</Link>}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ============== CARRUSEL DE EVENTOS PRÓXIMOS ============== */}
-      {events !== null && (
-        <section className="page" style={{ paddingTop: 24, paddingBottom: 24 }}>
-          {events.length > 0 ? (
-            <EventsCarousel events={events} />
-          ) : (
-            <div>
-              <h2 className="section-title">Próximos eventos</h2>
-              <p className="section-lead">
-                No hay eventos próximos por el momento. Vuelve pronto para conocer los seminarios
-                y talleres que tenemos programados.
-              </p>
-              <div className="empty" style={{ marginTop: 12 }}>
-                Mientras tanto, puedes explorar nuestros{' '}
-                <Link to="/explora" style={{ color: 'var(--idc-red)', fontWeight: 600 }}>
-                  eventos recientes
-                </Link>.
-              </div>
-            </div>
-          )}
-        </section>
-      )}
+      {/* ============== HERO CARRUSEL ============== */}
+      <HeroCarousel events={events} user={user} />
 
       {/* ============== CÓMO FUNCIONA ============== */}
-      <section className="page" style={{ paddingTop: 24 }}>
+      <section className="page" style={{ paddingTop: 48 }}>
         <h2 className="section-title">Cómo funciona</h2>
         <div className="how-grid">
           <article className="how-card">
@@ -115,12 +68,12 @@ export default function Landing() {
         </div>
       </section>
 
-      {/* ============== NUESTROS PROGRAMAS (con insignias reales) ============== */}
+      {/* ============== NUESTROS PROGRAMAS ============== */}
       <section className="page" style={{ paddingTop: 48 }}>
         <h2 className="section-title">Nuestros programas</h2>
         <p className="section-lead">
           Capacitación práctica en las áreas que más impactan tu operación diaria.
-          Cada insignia que obtienes queda en tu perfil como evidencia de tu especialización.
+          Cada insisgnia que obtienes fortalece tu perfil profesional y lleva tu especialización a otro nivel.
         </p>
         <div className="insignias-grid">
           {CAT_ORDER.map((key) => {
@@ -143,112 +96,239 @@ export default function Landing() {
 
       <footer className="landing-footer">
         <div className="landing-footer-inner">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <img src="/logo-idc.png" alt="IDC" style={{ height: 32 }} />
-            <span style={{ color: 'var(--idc-muted)', fontSize: 13 }}>
-              © {new Date().getFullYear()} IDC Asesores
-            </span>
+          <div className="footer-col footer-brand">
+            <img src="/logo-idc.png" alt="IDC" className="footer-logo" />
+            <p className="footer-tag">
+              Insignias digitales de IDC Asesor Fiscal, Jurídico y Laboral.
+              Capacitación práctica certificada.
+            </p>
           </div>
-          <div style={{ display: 'flex', gap: 18, fontSize: 13 }}>
+
+          <div className="footer-col">
+            <h4>Plataforma</h4>
+            <Link to="/explora">Eventos próximos</Link>
+            <Link to="/login">Iniciar sesión</Link>
+          </div>
+
+          <div className="footer-col">
+            <h4>IDC</h4>
             <a href="https://idconline.mx" target="_blank" rel="noreferrer">idconline.mx</a>
-            <a href="#">Aviso de privacidad</a>
+            <a href="https://idconline.mx/aviso-de-privacidad" target="_blank" rel="noreferrer">
+              Aviso de privacidad
+            </a>
           </div>
+
+          <div className="footer-col">
+            <h4>Contacto</h4>
+            <a href="mailto:soporte@idconline.mx">soporte@idconline.mx</a>
+          </div>
+        </div>
+        <div className="landing-footer-bottom">
+          <span>© {new Date().getFullYear()} IDC Asesores. Todos los derechos reservados.</span>
         </div>
       </footer>
     </div>
   );
 }
 
-function EventsCarousel({ events }) {
-  const scrollerRef = useRef(null);
-  const [canLeft, setCanLeft] = useState(false);
-  const [canRight, setCanRight] = useState(false);
+/* --------------------------------------------------------
+   HeroCarousel: slider con imágenes alusivas al evento.
+   Si el evento tiene carouselUrl, úsalo como background.
+   Si no, genera un slide con la insignia sobre el color de
+   la categoría (fallback elegante, nunca "vacío").
+-------------------------------------------------------- */
+function HeroCarousel({ events, user }) {
+  const [index, setIndex] = useState(0);
+  const timerRef = useRef(null);
+  const AUTO_MS = 6000;
 
+  // Normalizamos: si no hay events (null = cargando), mostramos un slide estático.
+  // Si events === [], mostramos un slide con la imagen default general.
+  const slides = buildSlides(events);
+  const n = slides.length;
+
+  // Auto-rotate
   useEffect(() => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    function update() {
-      setCanLeft(el.scrollLeft > 8);
-      setCanRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 8);
-    }
-    update();
-    el.addEventListener('scroll', update, { passive: true });
-    window.addEventListener('resize', update);
-    return () => {
-      el.removeEventListener('scroll', update);
-      window.removeEventListener('resize', update);
-    };
-  }, [events.length]);
+    if (n <= 1) return;
+    timerRef.current = setInterval(() => setIndex((i) => (i + 1) % n), AUTO_MS);
+    return () => clearInterval(timerRef.current);
+  }, [n, index]);
 
-  function scrollBy(dir) {
-    const el = scrollerRef.current;
-    if (!el) return;
-    el.scrollBy({ left: dir * (el.clientWidth * 0.8), behavior: 'smooth' });
+  // Reset auto-rotate cuando usuario navega manualmente
+  function go(i) {
+    clearInterval(timerRef.current);
+    setIndex((i + n) % n);
   }
 
+  const current = slides[index] || slides[0];
+
   return (
-    <div className="events-carousel">
-      <div className="events-carousel-head">
-        <div>
-          <h2 className="section-title" style={{ margin: 0 }}>Próximos eventos</h2>
-          <p className="section-lead" style={{ margin: '4px 0 0' }}>
-            Regístrate y recibe una insignia digital IDC al participar.
-          </p>
-        </div>
-        <div className="events-carousel-nav">
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => scrollBy(-1)}
-            disabled={!canLeft}
-            aria-label="Anterior"
-          >
-            <ChevronLeft size={18} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => scrollBy(1)}
-            disabled={!canRight}
-            aria-label="Siguiente"
-          >
-            <ChevronRight size={18} />
-          </button>
-          <Link to="/explora" className="btn btn-ghost btn-sm" style={{ marginLeft: 8 }}>
-            Ver todos
-          </Link>
+    <section className="hero-carousel" aria-label="Eventos próximos">
+      {slides.map((s, i) => (
+        <HeroSlide key={s.key} slide={s} active={i === index} />
+      ))}
+
+      {/* Contenido fijo encima: texto principal + CTA del slide actual */}
+      <div className="hero-carousel-overlay">
+        <div className="hero-carousel-inner">
+          <div className="hero-carousel-content">
+            <div className="eyebrow">{current.eyebrow}</div>
+            <h1>{current.title}</h1>
+            {current.subtitle && <p>{current.subtitle}</p>}
+            {current.meta && current.meta.length > 0 && (
+              <div className="hero-carousel-meta">
+                {current.meta.map((m, i) => (
+                  <span key={i} className="hero-meta-item">
+                    <MetaIcon kind={m.icon} />
+                    <span>{m.text}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="hero-carousel-cta">
+              {current.ctaHref && (
+                <Link to={current.ctaHref} className="btn btn-primary btn-lg">
+                  {current.ctaLabel} <ArrowRight size={18} />
+                </Link>
+              )}
+              {user?.role === 'admin' && (
+                <Link to="/eventos" className="btn btn-ghost btn-lg hero-admin-btn">Panel admin</Link>
+              )}
+            </div>
+          </div>
         </div>
       </div>
 
-      <div className="events-carousel-scroller" ref={scrollerRef}>
-        {events.map((e) => (
-          <Link key={e.id} to={`/explora/${e.id}`} className="events-carousel-card">
-            <div className="events-carousel-card-head">
-              <div>
-                <div className="events-carousel-eyebrow">
-                  {eventStatus(e.date_begin, e.date_end) === 'live' ? 'EN CURSO' : 'PRÓXIMO'}
-                </div>
-                <h3>{e.name}</h3>
-              </div>
-              {e.insigniaUrl && (
-                <img src={e.insigniaUrl} alt="" className="events-carousel-badge" />
-              )}
-            </div>
-            <div className="events-carousel-meta">
-              <span><Calendar size={13} /> {formatLong(e.date_begin)}</span>
-              {hoursBetween(e.date_begin, e.date_end) !== null && (
-                <span><Clock size={13} /> {hoursBetween(e.date_begin, e.date_end)} horas</span>
-              )}
-              {e.isOnline
-                ? <span><Monitor size={13} /> Online</span>
-                : e.ubicacion && <span><MapPin size={13} /> {e.ubicacion}</span>}
-            </div>
-            <div className="events-carousel-card-foot">
-              <span>Más información →</span>
-            </div>
-          </Link>
-        ))}
-      </div>
+      {n > 1 && (
+        <>
+          <button
+            type="button"
+            className="hero-carousel-arrow prev"
+            onClick={() => go(index - 1)}
+            aria-label="Anterior"
+          >
+            <ChevronLeft size={26} />
+          </button>
+          <button
+            type="button"
+            className="hero-carousel-arrow next"
+            onClick={() => go(index + 1)}
+            aria-label="Siguiente"
+          >
+            <ChevronRight size={26} />
+          </button>
+          <div className="hero-carousel-dots" role="tablist">
+            {slides.map((_, i) => (
+              <button
+                key={i}
+                className={'dot' + (i === index ? ' is-active' : '')}
+                onClick={() => go(i)}
+                aria-label={`Ir al slide ${i + 1}`}
+              />
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function MetaIcon({ kind }) {
+  const Icon = { calendar: Calendar, clock: Clock, monitor: Monitor, map: MapPin }[kind] || Calendar;
+  return <Icon size={16} strokeWidth={2.2} />;
+}
+
+function HeroSlide({ slide, active }) {
+  // Si hay carouselUrl, úsalo como background completo.
+  // Si no, construimos un slide con la insignia + color de categoría.
+  const bgStyle = slide.imageUrl
+    ? { backgroundImage: `url(${slide.imageUrl})` }
+    : {
+      background: `linear-gradient(135deg, ${slide.color}dd, ${slide.color}99 70%, ${slide.color}66)`,
+    };
+
+  // En slides de evento siempre mostramos la insignia (o su placeholder)
+  // con un caption claro: "Recibirás esta insignia" vs "Recibirás una insignia".
+  const showBadge = slide.isEvent;
+  const badgeSrc = slide.insigniaUrl || slide.insigniaFallback;
+  const badgeHasReal = !!slide.insigniaUrl;
+
+  return (
+    <div className={'hero-slide' + (active ? ' is-active' : '')} aria-hidden={!active} style={bgStyle}>
+      {/* Overlay oscuro para legibilidad del texto */}
+      <div className="hero-slide-overlay" />
+
+      {showBadge && badgeSrc && (
+        <div className={'hero-slide-badge' + (badgeHasReal ? '' : ' is-generic')} aria-hidden="true">
+          <div className="hero-slide-badge-img">
+            <img src={badgeSrc} alt="" />
+          </div>
+          <div className="hero-slide-badge-caption">
+            {badgeHasReal ? 'Recibirás esta insignia' : 'Recibirás una insignia'}
+          </div>
+        </div>
+      )}
     </div>
   );
+}
+
+/**
+ * Construye la lista de slides para el carrusel. Primer slide: bienvenida.
+ * Después: un slide por cada evento próximo (hasta 5).
+ */
+function buildSlides(events) {
+  // Slide de bienvenida siempre
+  const welcome = {
+    key: 'welcome',
+    eyebrow: 'Insignias digitales IDC',
+    title: 'Tu actualización profesional, respaldada por expertos.',
+    subtitle: 'Consulta, descarga y comparte tus constancias de los seminarios y eventos de IDC. Acredita tu dominio técnico con insignias digitales reconocidas.',
+    imageUrl: fondoLanding,
+    insigniaUrl: null,
+    color: '#C21532',
+    ctaHref: '/explora',
+    ctaLabel: 'Explora nuestros eventos',
+  };
+
+  if (!events || events.length === 0) return [welcome];
+
+  const eventSlides = events.slice(0, 5).map((e) => {
+    const cat = detectCategory({ name: e.name });
+    // Si el evento no tiene insignia cargada todavía, usamos la imagen de la
+    // categoría detectada como placeholder visual (sigue siendo "una insignia").
+    const fallback = CAT_IMG[cat.key] || insigniaFiscal;
+    return {
+      key: `ev-${e.id}`,
+      eyebrow: `Próximo evento`,
+      title: e.name,
+      subtitle: null,
+      meta: eventMeta(e),
+      imageUrl: e.carouselUrl || null,
+      insigniaUrl: e.insigniaUrl || null,
+      insigniaFallback: fallback,
+      isEvent: true,
+      color: cat.color,
+      ctaHref: `/explora/${e.id}`,
+      ctaLabel: 'Más información',
+    };
+  });
+
+  return [welcome, ...eventSlides];
+}
+
+function eventSubtitle(e) {
+  // devuelve null: el subtítulo rico con iconos se renderiza desde slide.meta
+  return null;
+}
+
+function eventMeta(e) {
+  const meta = [];
+  meta.push({ icon: 'calendar', text: formatLong(e.date_begin) });
+  const h = hoursBetween(e.date_begin, e.date_end);
+  if (h !== null) meta.push({ icon: 'clock', text: `${h} horas` });
+  meta.push({
+    icon: e.isOnline ? 'monitor' : 'map',
+    text: e.isOnline ? 'En línea' : (e.ubicacion || 'Presencial'),
+  });
+  return meta;
 }

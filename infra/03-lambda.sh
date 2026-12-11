@@ -134,7 +134,7 @@ if aws lambda get-function --function-name "$LAMBDA_FN" --region "$AWS_REGION" >
     --region "$AWS_REGION"
   aws lambda update-function-configuration \
     --function-name "$LAMBDA_FN" \
-    --timeout 60 \
+    --timeout 300 \
     --memory-size 2048 \
     --environment "$ENV_JSON" \
     --region "$AWS_REGION" >/dev/null
@@ -147,7 +147,7 @@ else
     --role "$ROLE_ARN" \
     --handler "lambda.handler" \
     --code "S3Bucket=$DATA_BUCKET,S3Key=$LAMBDA_S3_KEY" \
-    --timeout 60 \
+    --timeout 300 \
     --memory-size 2048 \
     --environment "$ENV_JSON" \
     --region "$AWS_REGION" >/dev/null

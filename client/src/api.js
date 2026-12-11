@@ -81,7 +81,9 @@ export async function saveTemplate(eventId, form) {
   const fd = new FormData();
   if (form.insignia instanceof File) fd.append('insignia', form.insignia);
   if (form.fondo instanceof File) fd.append('fondo', form.fondo);
+  if (form.carousel instanceof File) fd.append('carousel', form.carousel);
   if (form.resetFondo) fd.append('resetFondo', 'true');
+  if (form.resetCarousel) fd.append('resetCarousel', 'true');
   if (form.tipoEvento) fd.append('tipoEvento', form.tipoEvento);
   if (form.formato) fd.append('formato', form.formato);
   // Siempre mandamos descripcion si está presente (incluso vacía → borra override).
@@ -139,7 +141,15 @@ export async function sendTest(eventId, email) {
 }
 
 export async function sendBatch(eventId) {
-  const { data } = await api.post(`/events/${eventId}/send`, {});
+  // Timeout largo: el batch puede tardar varios minutos (en Lambda es sincrónico).
+  // Mientras tanto el modal muestra progreso en vivo via /send/status (DynamoDB).
+  const { data } = await api.post(`/events/${eventId}/send`, {}, { timeout: 5 * 60 * 1000 });
+  return data;
+}
+
+export async function resendAll(eventId) {
+  // Igual: timeout largo porque es sincrónico.
+  const { data } = await api.post(`/events/${eventId}/send/resend-all`, {}, { timeout: 5 * 60 * 1000 });
   return data;
 }
 
@@ -163,11 +173,6 @@ export async function deleteTestBadges(eventId) {
   return data;
 }
 
-export async function resendAll(eventId) {
-  const { data } = await api.post(`/events/${eventId}/send/resend-all`);
-  return data;
-}
-
 export async function resetEventSend(eventId) {
   const { data } = await api.post(`/events/${eventId}/send/reset`);
   return data;
@@ -181,8 +186,11 @@ export async function fetchBadges(eventId) {
 // --- Auth (Fase 3) ---------------------------------------------------------
 
 export async function me() {
-  try { const { data } = await api.get('/auth/me'); return data; }
-  catch (err) { if (err?.response?.status === 401) return null; throw err; }
+  try {
+    // Cache-buster para que CloudFront/navegador NUNCA sirvan una versión vieja
+    const { data } = await api.get('/auth/me', { params: { _: Date.now() } });
+    return data;
+  } catch (err) { if (err?.response?.status === 401) return null; throw err; }
 }
 
 export async function login({ email, password, remember }) {
@@ -253,6 +261,11 @@ export async function fetchPublicEvent(id) {
 
 export async function postEventInterest(id, payload) {
   const { data } = await api.post(`/public/events/${id}/interest`, payload);
+  return data;
+}
+
+export async function fetchPublicBadge(folio) {
+  const { data } = await api.get(`/public/badges/${folio}`);
   return data;
 }
 
