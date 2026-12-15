@@ -204,8 +204,8 @@ async function guardStorageKey(key, user) {
     }
     return null;
   }
-  // Insignias y fondos de plantillas: públicos (son assets de marketing).
-  if (/^templates\/\d+\/(insignia\.png|fondo\.(jpg|png))$/.test(key)) return null;
+  // Insignias, fondos y carrousel de plantillas: públicos (assets de marketing).
+  if (/^templates\/\d+\/(insignia\.png|fondo\.(jpg|png)|carousel\.(jpg|png))$/.test(key)) return null;
   // Logo IDC y otros assets estáticos: públicos.
   if (/^assets\/logo-idc\.png$/.test(key)) return null;
   // Resto: admin only

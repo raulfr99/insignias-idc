@@ -18,6 +18,10 @@ const SILENT_401 = [
   /\/claim\/check$/,
   /\/claim$/,
   /\/claim\/request-pending$/,
+  // Un 401 en un archivo (ej. plantilla cuyo permiso cambió) NO debe desloguear
+  // al usuario — solo rompe la imagen. Antes esto causaba la sensación de
+  // "página pegada" después del login si un asset caía mal configurado.
+  /\/files\//,
 ];
 
 api.interceptors.response.use(
@@ -250,12 +254,14 @@ export async function selfClaimBadge(folio) {
 // --- Eventos públicos (usuarios no admin + visitantes) ----------------------
 
 export async function fetchPublicEvents() {
-  const { data } = await api.get('/public/events');
+  // Cache-buster: si un admin acaba de subir una imagen de carrusel, el
+  // visitante debe verla al instante (sin F5 ni esperar TTL).
+  const { data } = await api.get('/public/events', { params: { _: Date.now() } });
   return data;
 }
 
 export async function fetchPublicEvent(id) {
-  const { data } = await api.get(`/public/events/${id}`);
+  const { data } = await api.get(`/public/events/${id}`, { params: { _: Date.now() } });
   return data;
 }
 

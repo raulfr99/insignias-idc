@@ -2832,3 +2832,329 @@ button { font-family: inherit; }
 }
 .interest-field textarea { resize: vertical; min-height: 72px; }
 
+/* =========================================================================
+   MICRO-INTERACCIONES Y ANIMACIONES — todo respeta prefers-reduced-motion
+   ========================================================================= */
+
+:root {
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+html { scroll-behavior: smooth; }
+
+/* --- Botones: lift + press feedback ------------------------------------- */
+.btn {
+  transition:
+    transform 0.18s var(--ease-out),
+    box-shadow 0.22s var(--ease-out),
+    filter 0.18s var(--ease-out),
+    background-color 0.18s var(--ease-out);
+  will-change: transform;
+}
+.btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+  transition-duration: 0.08s;
+}
+.btn-primary:hover:not(:disabled) {
+  box-shadow: 0 10px 24px rgba(194, 21, 50, 0.32);
+}
+.btn-ghost:hover:not(:disabled) {
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+  background: #fafafa;
+}
+.btn-dark:hover:not(:disabled) {
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+}
+.btn-lg:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+.btn-lg:active:not(:disabled) {
+  transform: translateY(0) scale(0.97);
+}
+
+/* --- Icon lift dentro de cards ------------------------------------------ */
+.how-card {
+  transition:
+    transform 0.25s var(--ease-out),
+    box-shadow 0.25s var(--ease-out),
+    border-color 0.25s var(--ease-out);
+}
+.how-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.09);
+  border-color: var(--idc-red-soft);
+}
+.how-card .how-icon {
+  transition: transform 0.3s var(--ease-bounce), background-color 0.25s ease;
+}
+.how-card:hover .how-icon {
+  transform: scale(1.08) rotate(-4deg);
+  background: var(--idc-red);
+  color: #fff;
+}
+
+/* --- Insignia cards (categorías) ---------------------------------------- */
+.insignia-card {
+  transition:
+    transform 0.25s var(--ease-out),
+    box-shadow 0.25s var(--ease-out),
+    border-color 0.25s var(--ease-out);
+}
+.insignia-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--idc-red-soft);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.08);
+}
+.insignia-card-img img {
+  transition: transform 0.4s var(--ease-out);
+}
+.insignia-card:hover .insignia-card-img img {
+  transform: scale(1.06) rotate(-2deg);
+}
+
+/* --- Badge cards ("Mis insignias"): hover premium ----------------------- */
+/* Perspective en el contenedor para que el rotateX de la card se vea 3D. */
+.badges-grid { perspective: 1400px; }
+
+.badge-card {
+  position: relative;
+  isolation: isolate;
+  transform-style: preserve-3d;
+  transition:
+    transform 0.45s var(--ease-out),
+    box-shadow 0.45s var(--ease-out),
+    border-color 0.3s ease;
+  will-change: transform;
+}
+
+/* Hover + focus-within (teclado-friendly: cualquier child enfocado activa). */
+.badge-card:hover,
+.badge-card:focus-within {
+  transform: translateY(-8px) scale(1.012) rotateX(2.5deg);
+  border-color: rgba(194, 21, 50, 0.18);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.04),
+    0 18px 38px rgba(0, 0, 0, 0.1),
+    0 0 0 1px rgba(194, 21, 50, 0.08),
+    0 36px 60px -24px rgba(194, 21, 50, 0.3);
+}
+
+/* Shine sweep: banda diagonal translúcida que cruza la card de izq a der.
+   Es el toque "cristal pulido" que da feel premium (estilo Apple / Vercel). */
+.badge-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 0%,
+    transparent 35%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 65%,
+    transparent 100%
+  );
+  background-size: 250% 100%;
+  background-position: 150% 0;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  transition: background-position 1.1s var(--ease-out), opacity 0.2s ease;
+  border-radius: inherit;
+}
+.badge-card:hover::after,
+.badge-card:focus-within::after {
+  opacity: 1;
+  background-position: -50% 0;
+}
+
+/* Insignia: zoom suave + drop-shadow para que "salga" del fondo. */
+.badge-card-insignia {
+  transition: transform 0.55s var(--ease-out), filter 0.45s ease;
+  will-change: transform;
+}
+.badge-card:hover .badge-card-insignia,
+.badge-card:focus-within .badge-card-insignia {
+  transform: scale(1.06) translateY(-3px);
+  filter: drop-shadow(0 14px 22px rgba(0, 0, 0, 0.14));
+}
+
+/* Título toma el rojo IDC con un sutil shift (elegante). */
+.badge-card h3 {
+  transition: color 0.3s ease, transform 0.3s var(--ease-out);
+}
+.badge-card:hover h3,
+.badge-card:focus-within h3 {
+  color: var(--idc-red);
+}
+
+/* Eyebrow: letter-spacing crece — detalle tipográfico que lee "pro". */
+.badge-card-eyebrow {
+  transition: letter-spacing 0.45s var(--ease-out), color 0.3s ease;
+}
+.badge-card:hover .badge-card-eyebrow,
+.badge-card:focus-within .badge-card-eyebrow {
+  letter-spacing: 1.2px;
+  color: var(--idc-red);
+}
+
+/* Flecha implícita: el botón "Ver" dentro de las actions ya anima vía .btn.
+   Añadimos un leve highlight al borde superior de la zona de actions. */
+.badge-card-actions {
+  transition: border-top-color 0.3s ease, background 0.3s ease;
+}
+.badge-card:hover .badge-card-actions,
+.badge-card:focus-within .badge-card-actions {
+  border-top-color: rgba(194, 21, 50, 0.12);
+  background: linear-gradient(180deg, transparent, rgba(194, 21, 50, 0.02));
+}
+
+/* Cards pendientes (is-pending): mantenemos el ring rojo pero lo
+   intensificamos al hover para reforzar el "click para reclamar". */
+.badge-card.is-pending:hover,
+.badge-card.is-pending:focus-within {
+  border-color: var(--idc-red);
+  box-shadow:
+    0 0 0 1px var(--idc-red) inset,
+    0 4px 14px rgba(194, 21, 50, 0.1),
+    0 20px 40px rgba(194, 21, 50, 0.22),
+    0 36px 60px -24px rgba(194, 21, 50, 0.35);
+}
+
+/* Focus visible claro (accesibilidad teclado). */
+.badge-card-link:focus-visible {
+  outline: none;
+}
+.badge-card:focus-within {
+  outline: 2px solid rgba(194, 21, 50, 0.35);
+  outline-offset: 3px;
+}
+
+/* --- Carrusel: contenido entra con fade+slide al activar un slide ------- */
+@keyframes hero-content-in {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.hero-carousel-content {
+  animation: hero-content-in 0.7s var(--ease-out) both;
+}
+/* re-dispara la animación cada vez que cambia el slide (React re-mount) */
+.hero-carousel-content > * {
+  animation: hero-content-in 0.7s var(--ease-out) both;
+}
+.hero-carousel-content .eyebrow      { animation-delay: 0.05s; }
+.hero-carousel-content h1            { animation-delay: 0.12s; }
+.hero-carousel-content p             { animation-delay: 0.18s; }
+.hero-carousel-content .hero-carousel-meta { animation-delay: 0.22s; }
+.hero-carousel-content .hero-carousel-cta  { animation-delay: 0.3s; }
+
+/* Pills del meta del carrusel: brillo sutil al hover de cada una */
+.hero-meta-item {
+  transition: background 0.2s ease, transform 0.15s var(--ease-out);
+}
+.hero-meta-item:hover {
+  background: rgba(255, 255, 255, 0.22);
+  transform: translateY(-1px);
+}
+
+/* Insignia overlay del hero: flotación sutil (loop infinito) */
+@keyframes hero-badge-float {
+  0%, 100% { transform: translateY(-50%) translateY(0); }
+  50%      { transform: translateY(-50%) translateY(-6px); }
+}
+.hero-slide-badge {
+  animation: hero-badge-float 4.5s ease-in-out infinite;
+}
+.hero-slide-badge-img {
+  transition: transform 0.4s var(--ease-out);
+}
+.hero-slide.is-active .hero-slide-badge-img {
+  animation: hero-content-in 0.9s var(--ease-out) both;
+  animation-delay: 0.1s;
+}
+
+/* Flechas del carrusel */
+.hero-carousel-arrow {
+  transition:
+    background 0.22s var(--ease-out),
+    transform 0.2s var(--ease-out),
+    box-shadow 0.22s var(--ease-out);
+  animation: landing-fade-in 0.5s var(--ease-out) both;
+}
+.hero-carousel-dots { animation: landing-fade-in 0.5s var(--ease-out) both; }
+.hero-carousel-arrow:hover {
+  background: rgba(255, 255, 255, 0.35);
+  transform: translateY(-50%) scale(1.1);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+}
+.hero-carousel-arrow:active { transform: translateY(-50%) scale(0.95); }
+
+/* Dots: smooth y active con glow */
+.hero-carousel-dots .dot {
+  transition: all 0.25s var(--ease-out);
+}
+.hero-carousel-dots .dot.is-active {
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.2);
+}
+
+/* --- Links del footer: underline que crece de izquierda a derecha ------- */
+.landing-footer .footer-col a {
+  position: relative;
+  width: fit-content;
+}
+.landing-footer .footer-col a::after {
+  content: '';
+  position: absolute;
+  left: 0; bottom: -2px;
+  width: 100%; height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.3s var(--ease-out);
+}
+.landing-footer .footer-col a:hover::after { transform: scaleX(1); }
+
+/* --- Inputs: focus suave ------------------------------------------------- */
+input, textarea, select {
+  transition: border-color 0.18s var(--ease-out), box-shadow 0.18s var(--ease-out);
+}
+
+/* --- Entrada general: cuando la landing monta, fade-in del hero -------- */
+@keyframes landing-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.hero-carousel { animation: landing-fade-in 0.5s ease-out both; }
+
+/* --- Skeleton pulse (ya existe, lo endulzamos un poco más) -------------- */
+@keyframes shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg,
+    var(--idc-border) 0%,
+    #f5f5f5 50%,
+    var(--idc-border) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+
+/* --- Respeta reduced-motion: desactiva todo lo que no sea esencial ------ */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .hero-slide-badge { animation: none; }
+}
+

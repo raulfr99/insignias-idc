@@ -50,6 +50,9 @@ function toPublicEvent(e) {
 // GET /api/public/events — eventos a futuro + los últimos 30 días.
 router.get('/public/events', async (req, res, next) => {
   try {
+    // El JSON puede cambiar cada vez que un admin actualiza un template; no
+    // queremos que ni el browser ni CloudFront sirvan versiones viejas.
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     const now = new Date();
     const past30 = new Date(now.getTime() - 30 * 24 * 3600 * 1000);
     const iso = past30.toISOString().slice(0, 19).replace('T', ' ');
@@ -72,7 +75,7 @@ router.get('/public/events', async (req, res, next) => {
         RequestItems: {
           [T.EventTemplates.name]: {
             Keys: chunk.map((eventId) => ({ eventId })),
-            ProjectionExpression: 'eventId, insigniaKey, fondoKey, carouselKey',
+            ProjectionExpression: 'eventId, insigniaKey, fondoKey, carouselKey, updatedAt',
           },
         },
       }));
@@ -83,10 +86,14 @@ router.get('/public/events', async (req, res, next) => {
 
     res.json(items.map((e) => {
       const t = templates[String(e.id)];
+      // Cache-buster: CloudFront a veces ignora el Cache-Control:no-store del
+      // origen. Añadiendo ?v=<updatedAt> cada re-upload cambia la URL y se
+      // invalida el edge cache sin tener que lanzar una invalidation manual.
+      const v = t?.updatedAt ? `?v=${encodeURIComponent(t.updatedAt)}` : '';
       return {
         ...e,
-        insigniaUrl: t?.insigniaKey ? `/api/files/${t.insigniaKey}` : null,
-        carouselUrl: t?.carouselKey ? `/api/files/${t.carouselKey}` : null,
+        insigniaUrl: t?.insigniaKey ? `/api/files/${t.insigniaKey}${v}` : null,
+        carouselUrl: t?.carouselKey ? `/api/files/${t.carouselKey}${v}` : null,
       };
     }));
   } catch (err) {
@@ -98,6 +105,7 @@ router.get('/public/events', async (req, res, next) => {
 // GET /api/public/events/:id — detalle público, sin asistentes.
 router.get('/public/events/:id', async (req, res, next) => {
   try {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     const id = parseInt(req.params.id, 10);
     const rows = await read('event.event', [id], EVENT_PUBLIC_FIELDS);
     if (!rows?.length) return res.status(404).json({ error: 'Evento no encontrado' });
@@ -111,12 +119,13 @@ router.get('/public/events/:id', async (req, res, next) => {
     // El admin puede sobrescribir la descripción desde el panel. Si no, usamos
     // la de Odoo (puede ser el bloque de marketing de la página).
     const description = tpl?.descripcion || e.description || null;
+    const v = tpl?.updatedAt ? `?v=${encodeURIComponent(tpl.updatedAt)}` : '';
     res.json({
       ...e,
       description,
-      insigniaUrl: tpl?.insigniaKey ? `/api/files/${tpl.insigniaKey}` : null,
-      fondoUrl: tpl?.fondoKey ? `/api/files/${tpl.fondoKey}` : null,
-      carouselUrl: tpl?.carouselKey ? `/api/files/${tpl.carouselKey}` : null,
+      insigniaUrl: tpl?.insigniaKey ? `/api/files/${tpl.insigniaKey}${v}` : null,
+      fondoUrl: tpl?.fondoKey ? `/api/files/${tpl.fondoKey}${v}` : null,
+      carouselUrl: tpl?.carouselKey ? `/api/files/${tpl.carouselKey}${v}` : null,
       hasTemplate: !!tpl,
     });
   } catch (err) {

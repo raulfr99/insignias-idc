@@ -24,9 +24,32 @@ const CAT_IMG = {
   laboral: insigniaLaboral,
 };
 
+// Cache en memoria del resultado filtered+sorted. Lo usa el primer render
+// post-login para evitar la sensación de "página pegada" mientras Lambda
+// hace cold-start: pintamos de inmediato los slides cacheados y en paralelo
+// refrescamos (SWR: stale-while-revalidate).
+const CACHE_KEY = 'idc.public-events.v1';
+const CACHE_TTL_MS = 5 * 60 * 1000;
+
+function readCachedEvents() {
+  try {
+    const raw = sessionStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const { ts, data } = JSON.parse(raw);
+    if (!Array.isArray(data) || Date.now() - ts > CACHE_TTL_MS) return null;
+    return data;
+  } catch (_) { return null; }
+}
+function writeCachedEvents(data) {
+  try {
+    sessionStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data }));
+  } catch (_) { /* quota, modo privado, etc. */ }
+}
+
 export default function Landing() {
   const { user } = useAuth();
-  const [events, setEvents] = useState(null);
+  // Semilla: cache si existe → primera pintura es instantánea.
+  const [events, setEvents] = useState(() => readCachedEvents());
 
   useEffect(() => {
     let alive = true;
@@ -36,9 +59,11 @@ export default function Landing() {
         const filtered = list.filter((e) => eventStatus(e.date_begin, e.date_end) === 'upcoming');
         filtered.sort((a, b) => (a.date_begin || '').localeCompare(b.date_begin || ''));
         setEvents(filtered);
+        writeCachedEvents(filtered);
       })
-      .catch(() => { if (alive) setEvents([]); });
+      .catch(() => { if (alive && events == null) setEvents([]); });
     return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
@@ -168,10 +193,12 @@ function HeroCarousel({ events, user }) {
         <HeroSlide key={s.key} slide={s} active={i === index} />
       ))}
 
-      {/* Contenido fijo encima: texto principal + CTA del slide actual */}
+      {/* Contenido fijo encima: texto principal + CTA del slide actual.
+          key={current.key} fuerza re-mount en cada slide → re-dispara las
+          animaciones CSS de entrada (fade+slide) definidas en styles.css. */}
       <div className="hero-carousel-overlay">
         <div className="hero-carousel-inner">
-          <div className="hero-carousel-content">
+          <div key={current.key} className="hero-carousel-content">
             <div className="eyebrow">{current.eyebrow}</div>
             <h1>{current.title}</h1>
             {current.subtitle && <p>{current.subtitle}</p>}
