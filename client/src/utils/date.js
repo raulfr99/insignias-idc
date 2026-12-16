@@ -49,7 +49,7 @@ export function eventStatus(start, end) {
 
 export const STATUS_LABEL = {
   live: 'En curso',
-  upcoming: 'Proximo',
+  upcoming: 'Próximo',
   finished: 'Terminado',
   unknown: '-',
 };

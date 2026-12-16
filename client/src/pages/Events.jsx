@@ -7,7 +7,7 @@ import { eventStatus } from '../utils/date.js';
 const FILTERS = [
   { key: 'all', label: 'Todos' },
   { key: 'live', label: 'En curso' },
-  { key: 'upcoming', label: 'Proximos' },
+  { key: 'upcoming', label: 'Próximos' },
   { key: 'finished', label: 'Terminados' },
 ];
 
@@ -52,7 +52,7 @@ export default function Events() {
       <h1 className="section-title">Eventos y seminarios</h1>
       <p className="section-lead">
         Panel administrativo. Fuente: <code>event.event</code> en Odoo. Selecciona un evento para ver
-        asistentes y gestionar el envio de insignias.
+        asistentes y gestionar el envío de insignias.
       </p>
 
       <div className="toolbar">
@@ -82,7 +82,7 @@ export default function Events() {
         <div className="alert">
           <strong>No pude leer los eventos:</strong> {error}
           <div style={{ fontSize: 12, marginTop: 6, opacity: 0.8 }}>
-            Revisa que el servidor este corriendo (puerto 4000) y que las credenciales de .env sean validas.
+            Revisa que el servidor esté corriendo (puerto 4000) y que las credenciales de .env sean válidas.
           </div>
         </div>
       )}

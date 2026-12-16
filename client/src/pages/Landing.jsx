@@ -98,7 +98,7 @@ export default function Landing() {
         <h2 className="section-title">Nuestros programas</h2>
         <p className="section-lead">
           Capacitación práctica en las áreas que más impactan tu operación diaria.
-          Cada insisgnia que obtienes fortalece tu perfil profesional y lleva tu especialización a otro nivel.
+          Cada insignia que obtienes fortalece tu perfil profesional y lleva tu especialización a otro nivel.
         </p>
         <div className="insignias-grid">
           {CAT_ORDER.map((key) => {

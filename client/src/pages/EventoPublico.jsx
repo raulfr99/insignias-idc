@@ -185,7 +185,7 @@ function InterestModal({ event, defaultValues, onClose, onSuccess }) {
             onChange={(e) => setForm({ ...form, nombre: e.target.value })}
             required
             minLength={2}
-            placeholder="Como quieres que te llamemos"
+            placeholder="Cómo quieres que te llamemos"
           />
         </label>
         <label className="interest-field">
