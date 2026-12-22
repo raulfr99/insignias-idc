@@ -1395,7 +1395,9 @@ button { font-family: inherit; }
 .badge-card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.08); }
 .badge-card-insignia {
   width: 100%; aspect-ratio: 1; object-fit: contain;
-  background: repeating-conic-gradient(#f3f3f3 0% 25%, #fafafa 0% 50%) 50% / 16px 16px;
+  padding: 18px;
+  background:
+    radial-gradient(circle at 50% 35%, #ffffff 0%, #f6f7fa 70%, #eef0f4 100%);
 }
 .badge-card-link { display: block; color: inherit; text-decoration: none; }
 .badge-card-body { padding: 14px 16px 10px; }
