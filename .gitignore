@@ -1,9 +1,24 @@
 node_modules/
 dist/
 build/
+
+# --- Secretos: cualquier variante de .env queda fuera del repo ---------------
+# IMPORTANTE: los patrones individuales como `.env.aws` NO cubren variantes
+# como `.env.aws.qa-backup`. Usamos múltiples globs para cubrir todos los casos.
 .env
-.env.local
-.env.aws
+.env.*
+.env.*.*
+.env.*.*.*
+*.env
+*.env.*
+*-backup
+*.backup
+*.bak
+# Excepciones: plantillas sin secretos que SÍ queremos versionar
+!.env.example
+!.env.aws.example
+!.env.*.example
+
 infra/.build/
 *.log
 .DS_Store
